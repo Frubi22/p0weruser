@@ -4,26 +4,34 @@ import { PoweruserModule } from "@/types";
 const stripTags = (html: string): string =>
   new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
+// Klassen der nativen pr0.app-Toggles (ToggleSwitchWithSaveIndicator), damit Design und Akzentfarbe identisch sind.
+const NATIVE_ROW = "x78zum5 x6s0dn4";
+const NATIVE_LABEL =
+  "x1n2onr6 xuhn19z xdwjn22 x1bbhuir x1hzz0wf x1t137rt x1xxhg8u x1uczgqu xdavxqc x1951n4w x1ypdohk xrvj5dj x1pmbctz x6s0dn4 x1qqimka xwjhlje x1i10hfl";
+const NATIVE_SWITCH_OUTER = "x3nfvp2 x6s0dn4 x87ps6o";
+const NATIVE_SWITCH_INNER = "x1n2onr6 x1rg5ohu xcnyci5 x871ebj";
+const NATIVE_INPUT = "x10l6tqk x1i1rx1s xjm9jq1 xg01cxk x47corl";
+const NATIVE_TRACK =
+  "x10l6tqk x10a8y8t x1y7jlrs x1sfur2x x1hmns74 x1cpjm7i xkxjkwq x5v36z6 x1ude1a9 x1gfq5ps x9msap3 x1j7mt0p x1p0n3jd x1pdaqjj xw9jt1u";
+const NATIVE_TITLE = "xdpxx8g";
+const NATIVE_DESCRIPTION = "x12avvyz x1fj9vlw xdpxx8g xylre3w x1npkx4u";
+
 const STYLE = `
 #p0w-settings-panel{display:block;color:inherit;font:inherit}
 #p0w-settings-panel h2{margin:0 0 8px;font-size:22px;font-weight:700}
-#p0w-settings-panel .p0w-note{margin:0 0 28px;color:rgba(255,255,255,.6);font-size:13px}
-#p0w-settings-panel .p0w-module{margin:0 0 24px}
+#p0w-settings-panel .p0w-note{margin:0 0 28px;opacity:.6;font-size:13px}
+#p0w-settings-panel .p0w-module{margin:0 0 20px}
+#p0w-settings-panel .p0w-row{display:flex;align-items:center;gap:8px}
+#p0w-settings-panel .p0w-row > label{flex:1}
 #p0w-settings-panel .p0w-setting{display:flex;align-items:flex-start;gap:16px;padding:12px 0}
 #p0w-settings-panel .p0w-setting-text{flex:1}
 #p0w-settings-panel .p0w-setting-title{display:block;font-weight:600}
-#p0w-settings-panel .p0w-setting-description{display:block;margin-top:3px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
-#p0w-settings-panel .p0w-chevron{flex:0 0 auto;align-self:center;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font-size:18px;line-height:1;transition:transform .18s ease;opacity:.7}
+#p0w-settings-panel .p0w-setting-description{display:block;margin-top:3px;opacity:.6;font-size:13px;line-height:1.45}
+#p0w-settings-panel .p0w-chevron{flex:0 0 auto;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font-size:18px;line-height:1;transition:transform .18s ease;opacity:.7}
 #p0w-settings-panel .p0w-chevron:hover{opacity:1;background:rgba(255,255,255,.06)}
 #p0w-settings-panel .p0w-chevron[data-open="true"]{transform:rotate(90deg)}
 #p0w-settings-panel .p0w-chevron:disabled{opacity:.25;cursor:default}
-#p0w-settings-panel .p0w-nested{margin:4px 0 8px 60px;padding:4px 16px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
-#p0w-settings-panel .p0w-toggle{position:relative;display:inline-flex;flex:0 0 auto;width:44px;height:24px;cursor:pointer}
-#p0w-settings-panel .p0w-toggle input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
-#p0w-settings-panel .p0w-toggle-track{position:absolute;inset:0;border-radius:999px;background:#3a3a3c;transition:background .18s ease}
-#p0w-settings-panel .p0w-toggle-thumb{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .18s ease}
-#p0w-settings-panel .p0w-toggle input:checked ~ .p0w-toggle-track{background:var(--p0w-accent,#ee4d2e)}
-#p0w-settings-panel .p0w-toggle input:checked ~ .p0w-toggle-thumb{transform:translateX(20px)}
+#p0w-settings-panel .p0w-nested{margin:4px 0 8px 36px;padding:4px 16px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
 #p0w-settings-panel input[type=text]{width:100%;max-width:420px;padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:inherit}
 `;
 
@@ -221,12 +229,6 @@ export default class Pr0AppSettings {
     if (location.hash === "#p0weruser") {
       entry.className = activeClass;
       activeLink.className = normalLink.className;
-
-      // Übernimmt die Akzentfarbe des aktiven Menüpunkts für unsere Toggles.
-      const accent = window.getComputedStyle(activeLink).color;
-      if (accent) {
-        document.documentElement.style.setProperty("--p0w-accent", accent);
-      }
     } else {
       entry.className = normalLink.className;
       if (this.originalActiveClassName !== null) {
@@ -373,6 +375,7 @@ export default class Pr0AppSettings {
     this.syncNavigationState();
   }
 
+  // Baut den Toggle mit denselben Klassen wie die nativen pr0.app-Einstellungen.
   private buildToggle(
     title: string,
     description: string,
@@ -380,35 +383,39 @@ export default class Pr0AppSettings {
     onChange: (checked: boolean) => void
   ): HTMLElement {
     const row = document.createElement("div");
-    row.className = "p0w-setting";
+    row.className = `${NATIVE_ROW} p0w-row`;
 
     const label = document.createElement("label");
-    label.className = "p0w-toggle";
+    label.className = NATIVE_LABEL;
+
+    const outer = document.createElement("span");
+    outer.className = NATIVE_SWITCH_OUTER;
+
+    const inner = document.createElement("span");
+    inner.className = NATIVE_SWITCH_INNER;
 
     const input = document.createElement("input");
+    input.className = NATIVE_INPUT;
     input.type = "checkbox";
     input.checked = checked;
     input.addEventListener("change", () => onChange(input.checked));
 
     const track = document.createElement("span");
-    track.className = "p0w-toggle-track";
+    track.className = NATIVE_TRACK;
 
-    const thumb = document.createElement("span");
-    thumb.className = "p0w-toggle-thumb";
+    inner.append(input, track);
+    outer.append(inner);
 
-    label.append(input, track, thumb);
-
-    const text = document.createElement("div");
-    text.className = "p0w-setting-text";
     const titleElement = document.createElement("span");
-    titleElement.className = "p0w-setting-title";
+    titleElement.className = NATIVE_TITLE;
     titleElement.textContent = title;
-    const descriptionElement = document.createElement("span");
-    descriptionElement.className = "p0w-setting-description";
-    descriptionElement.textContent = description;
-    text.append(titleElement, descriptionElement);
 
-    row.append(label, text);
+    const descriptionElement = document.createElement("span");
+    descriptionElement.className = NATIVE_DESCRIPTION;
+    descriptionElement.textContent = description;
+
+    label.append(outer, titleElement, descriptionElement);
+    row.append(label);
     return row;
   }
 

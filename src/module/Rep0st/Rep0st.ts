@@ -13,6 +13,9 @@ import {
 const PR0APP_REP0ST_BUTTON = "p0weruser-rep0st-button";
 const PR0APP_REP0ST_PANEL = "p0weruser-rep0st-panel";
 
+const COPY_ICON_PATH =
+  '<path d="M16 1H6a2 2 0 0 0-2 2v12h2V3h10V1Zm3 4H10a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16h-9V7h9v14Z" fill="currentColor"></path>';
+
 export default class Rep0st implements PoweruserModule {
   closeBtn = {};
   readonly id = "Rep0st";
@@ -177,8 +180,6 @@ export default class Rep0st implements PoweruserModule {
   private initPr0App() {
     this.pr0AppActive = true;
 
-    // watchItem wird nur einmal registriert. Beim erneuten Aktivieren wird der bestehende
-    // Watcher über pr0AppActive wieder freigegeben; das verhindert doppelte Listener.
     if (!this.watcherRegistered) {
       this.watcherRegistered = true;
       watchItem((id, media) => {
@@ -197,12 +198,13 @@ export default class Rep0st implements PoweruserModule {
     }
   }
 
-  // Der Button liegt im Meta-Bereich direkt vor "Hochlad melden" und übernimmt dessen Button-Stil.
+  // Der Button ist ein Klon des "Hochlad melden"-Buttons (gleiche Klassen, Größe und Abstände),
+  // nur mit eigenem Icon, Titel und Klick-Handler. Er liegt direkt davor.
   private syncMetaButton(eligible: boolean) {
     const reportButton = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Hochlad melden"], button[title="Hochlad melden"]'
     );
-    const existing = document.getElementById(PR0APP_REP0ST_BUTTON);
+    const existing = document.getElementById(PR0APP_REP0ST_BUTTON) as HTMLButtonElement | null;
 
     if (!eligible || reportButton === null || reportButton.parentElement === null) {
       existing?.remove();
@@ -210,16 +212,21 @@ export default class Rep0st implements PoweruserModule {
     }
 
     const container = reportButton.parentElement;
-    let button = existing as HTMLButtonElement | null;
+    let button = existing;
 
     if (button === null) {
-      button = document.createElement("button");
+      button = reportButton.cloneNode(true) as HTMLButtonElement;
       button.id = PR0APP_REP0ST_BUTTON;
       button.type = "button";
       button.title = "Prüfe, ob es sich um einen Repost handelt";
       button.setAttribute("aria-label", "Prüfe, ob es sich um einen Repost handelt");
-      button.textContent = "rep0st?";
-      button.className = reportButton.className;
+
+      const svg = button.querySelector("svg");
+      if (svg !== null) {
+        svg.removeAttribute("id");
+        svg.innerHTML = COPY_ICON_PATH;
+      }
+
       button.addEventListener("click", () => this.checkPr0AppImage());
     }
 
