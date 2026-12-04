@@ -12,9 +12,6 @@ const PR0APP_COLORS = [
     '#bfbc06', '#008fff', '#ff0082', '#ee2e2e', '#f7ea19',
 ];
 
-// Der graue Balken von pr0.app sitzt am ersten Kind des BorderCollapsible-Containers.
-// Wir setzen die Farbe direkt per Inline-Style auf diesem Element. Das überschreibt die
-// graue Farbe zuverlässig und erzeugt keinen zweiten Balken.
 const PR0APP_STYLE = `
 [data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
     border: 1px solid #ee4d2e;
@@ -102,7 +99,7 @@ export default class AdvancedComments implements PoweruserModule {
     // ---- pr0.app ----
 
     // Kommentare sind <article>-Elemente im Bereich [data-item-section="comments"]. Antworten liegen in
-    // verschachtelten BorderCollapsible-Containern; deren Anzahl ergibt die Tiefe.
+    // verschachtelten Containern; deren Anzahl ergibt die Tiefe.
     private loadPr0App() {
         loadStyle(PR0APP_STYLE);
         this.loadOwnNames();
@@ -168,7 +165,9 @@ export default class AdvancedComments implements PoweruserModule {
             let depth = 0;
             let node = article.parentElement;
             while (node !== null && node !== section) {
-                if (node.getAttribute('data-sentry-component') === 'BorderCollapsible') {
+                // Der Container heißt nicht BorderCollapsible, hat aber dieselbe Struktur:
+                // ein Wrapper mit einem Kopf und einem Antworten-Container.
+                if (node.id?.endsWith('-replies')) {
                     depth++;
                 }
                 node = node.parentElement;
@@ -181,8 +180,8 @@ export default class AdvancedComments implements PoweruserModule {
             // Kommentarfarben: Den vorhandenen grauen Balken direkt einfärben.
             if (colorsEnabled && depth > 0) {
                 const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
-                const borderHost = article.closest('[data-sentry-component="BorderCollapsible"]')
-                    ?.querySelector<HTMLElement>(':scope > div:first-child > div:first-child');
+                const replies = article.closest('[id$="-replies"]');
+                const borderHost = replies?.querySelector<HTMLElement>(':scope > div:first-child > div:first-child');
                 if (borderHost !== null && borderHost !== undefined) {
                     borderHost.style.borderLeft = `3px solid ${color}`;
                     borderHost.style.borderLeftColor = color;
