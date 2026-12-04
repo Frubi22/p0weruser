@@ -1,13 +1,16 @@
 import { ModuleSetting, P, PoweruserModule } from '@/types';
 import Settings from '@/core/Settings/Settings';
 import { isPr0App } from '@/Platform';
-import { rememberOriginalTitle } from '@/pr0app/Title';
+import { getOriginalTitle, rememberOriginalTitle } from '@/pr0app/Title';
 
 export default class AnonymousTitle implements PoweruserModule {
     readonly id = 'AnonymousTitle';
     readonly name = 'Anonymous Title';
     readonly description = 'Entfernt den Top Tag aus dem Titel oder wähle einen eigenen Titel.';
     readonly customTitle = Settings.get('AnonymousTitle.settings.custom_title');
+
+    private observer: MutationObserver | null = null;
+    private originalTitle: string | null = null;
 
     async load() {
         if (isPr0App) {
@@ -17,13 +20,26 @@ export default class AnonymousTitle implements PoweruserModule {
         this.addListeners();
     }
 
+    async unload() {
+        if (!isPr0App) {
+            return;
+        }
+
+        this.observer?.disconnect();
+        this.observer = null;
+
+        const restored = this.originalTitle ?? getOriginalTitle();
+        if (restored) {
+            document.title = restored;
+        }
+        this.originalTitle = null;
+    }
+
     addListeners() {
         p.mainView.setTitle = () => this.changeTitle();
         window.addEventListener('userSync', () => this.changeTitle());
     }
 
-    // pr0.app (React) setzt den Titel bei jeder Navigation neu (Tags des Posts). Wir beobachten <head>
-    // und überschreiben den Titel; der Originaltitel bleibt für andere Module (z. B. DownloadButton) abrufbar.
     applyOnPr0App() {
         const desired =
             typeof this.customTitle === 'string' && this.customTitle
@@ -32,13 +48,18 @@ export default class AnonymousTitle implements PoweruserModule {
 
         const apply = () => {
             if (document.title !== desired) {
+                if (this.originalTitle === null) {
+                    this.originalTitle = document.title;
+                }
                 rememberOriginalTitle(document.title);
                 document.title = desired;
             }
         };
 
         apply();
-        new MutationObserver(apply).observe(document.head, {
+        this.observer?.disconnect();
+        this.observer = new MutationObserver(apply);
+        this.observer.observe(document.head, {
             childList: true,
             subtree: true,
             characterData: true,

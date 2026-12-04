@@ -19,6 +19,9 @@ export default class BenisInNavbar implements PoweruserModule {
     target = document.getElementById('user-profile-name');
     benis = this.#BENIS_PLACEHOLDER;
 
+    private observer: MutationObserver | null = null;
+    private interval: number | undefined;
+    private timer: number | undefined;
 
     async load() {
         if (isPr0App) {
@@ -39,8 +42,21 @@ export default class BenisInNavbar implements PoweruserModule {
         loadStyle(style);
     }
 
+    async unload() {
+        if (!isPr0App) {
+            return;
+        }
+
+        this.observer?.disconnect();
+        this.observer = null;
+        window.clearTimeout(this.timer);
+        window.clearInterval(this.interval);
+        this.timer = undefined;
+        this.interval = undefined;
+        document.getElementById(PR0APP_BENIS_ID)?.remove();
+    }
+
     getSettings(): ModuleSetting[] {
-        // Die Optionen betreffen nur die Navbar der alten Seite.
         if (isPr0App) {
             return [];
         }
@@ -61,13 +77,10 @@ export default class BenisInNavbar implements PoweruserModule {
         ];
     }
 
-
     addBenis() {
         let showUsername = Settings.get('BenisInNavbar.settings.show_username');
-
         this.target!!.innerText = showUsername ? p.user.name + ' (' + this.benis + ')' : this.benis;
     }
-
 
     addListener() {
         window.addEventListener('userSync', async (e: unknown) => {
@@ -75,37 +88,24 @@ export default class BenisInNavbar implements PoweruserModule {
           const fetchBenisFromApi: () => Promise<number> = async () => {
             const response = await fetch("/api/user/score", {
               credentials: "same-origin",
-              headers: {
-                Accept: "application/json",
-              },
+              headers: { Accept: "application/json" },
             });
             const apiResult = await response.json();
             if (apiResult.score) {
               return Number(apiResult.score);
-            } else {
-              throw new Error("score not found in api result");
             }
-          }
-          
-          const determinedBenis: number | undefined = benisFromEvent !== undefined ?
-            benisFromEvent :
-            await fetchBenisFromApi()
-              .catch((error) => {
-                console.error(error);
-                return undefined
-              });
-        
+            throw new Error("score not found in api result");
+          };
+
+          const determinedBenis: number | undefined = benisFromEvent !== undefined
+            ? benisFromEvent
+            : await fetchBenisFromApi().catch(() => undefined);
 
           this.benis = String(determinedBenis || this.#BENIS_PLACEHOLDER);
-
           this.addBenis();
         });
     }
 
-    // ---- pr0.app ----
-
-    // Die Navbar von pr0.app zeigt keinen Benis. Wir hängen "(Benis)" an den Profil-Button und holen den
-    // Wert über GET /api/user/score (Endpunkt wie auf der alten Seite; auf pr0.app nicht verifiziert).
     private loadPr0App() {
         let score: string | null = null;
         let warned = false;
@@ -154,13 +154,15 @@ export default class BenisInNavbar implements PoweruserModule {
             render();
         };
 
-        let timer: number | undefined;
-        new MutationObserver(() => {
-            window.clearTimeout(timer);
-            timer = window.setTimeout(render, 200);
-        }).observe(document.body, { childList: true, subtree: true });
+        this.observer?.disconnect();
+        this.observer = new MutationObserver(() => {
+            window.clearTimeout(this.timer);
+            this.timer = window.setTimeout(render, 200);
+        });
+        this.observer.observe(document.body, { childList: true, subtree: true });
 
+        window.clearInterval(this.interval);
+        this.interval = window.setInterval(refresh, 60000);
         refresh();
-        window.setInterval(refresh, 60000);
     }
 }

@@ -22,6 +22,8 @@ export default class Rep0st implements PoweruserModule {
   visible = false;
   $loader?: JQuery<HTMLElement>;
   private panelItemId: number | null = null;
+  private pr0AppActive = false;
+  private watcherRegistered = false;
 
   async load() {
     if (isPr0App) {
@@ -39,18 +41,27 @@ export default class Rep0st implements PoweruserModule {
         jumpToComment: any
       ) {
         this.parent(rowIndex, itemData, defaultHeight, jumpToComment);
-
         _this.addButton(this.$container);
       },
       remove: function () {
         this.parent();
-
         _this.visible = false;
       },
     });
 
     Utils.addVideoConstants();
     loadStyle(style);
+  }
+
+  async unload() {
+    if (!isPr0App) {
+      return;
+    }
+
+    this.pr0AppActive = false;
+    this.panelItemId = null;
+    document.getElementById(PR0APP_REP0ST_BUTTON)?.remove();
+    document.getElementById(PR0APP_REP0ST_PANEL)?.remove();
   }
 
   addButton(container: any) {
@@ -90,14 +101,11 @@ export default class Rep0st implements PoweruserModule {
       bar.remove();
     });
 
-    // Image Data
     dta.append("image", new Blob([], { type: "application/octet-stream" }), "");
     dta.append("url", imgElement[0].src);
 
-    // Filters
     let flags = p.user.flagsName.split("+");
     flags = flags.indexOf("all") !== -1 ? ["sfw", "nsfw", "nsfl", "nsfp", "pol"] : flags;
-
     for (const flag of flags) {
       dta.append("flags", flag);
     }
@@ -108,8 +116,7 @@ export default class Rep0st implements PoweruserModule {
       headers: {
         "cache-control": "no-cache",
         "Upgrade-Insecure-Requests": "1",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
       },
       overrideMimeType: "multipart/form-data",
       // @ts-ignore
@@ -119,27 +126,17 @@ export default class Rep0st implements PoweruserModule {
         this.visible = true;
         this.$loader!.remove();
         result.html(res.responseText);
-        const images = result.find(
-          ".search-results a"
-        ) as JQuery<HTMLAnchorElement>;
-
+        const images = result.find(".search-results a") as JQuery<HTMLAnchorElement>;
         let currentPostId = this.getCurrentPostId();
-        for (let i = 1; i < images.length; i++) {
-          let postId = parseInt(
-            images[i].href.replace("pr0gramm", "").replace(/\D/g, "")
-          );
 
+        for (let i = 1; i < images.length; i++) {
+          let postId = parseInt(images[i].href.replace("pr0gramm", "").replace(/\D/g, ""));
           if (currentPostId !== postId) {
             let childrenList = images[i].children[0];
-
-            let postUrl = images[i].href;
-            let probability = childrenList.children[0].innerHTML;
-            let imgSrc = (childrenList.children[1] as HTMLImageElement).src;
-
             output.push({
-              url: postUrl,
-              img: imgSrc,
-              probability: probability,
+              url: images[i].href,
+              img: (childrenList.children[1] as HTMLImageElement).src,
+              probability: childrenList.children[0].innerHTML,
             });
           }
         }
@@ -150,25 +147,17 @@ export default class Rep0st implements PoweruserModule {
   }
 
   getCurrentPostId() {
-    return parseInt(
-      window.location.href.replace("pr0gramm", "").replace(/\D/g, "")
-    );
+    return parseInt(window.location.href.replace("pr0gramm", "").replace(/\D/g, ""));
   }
 
   displayImages(bar: any, urls: any) {
     for (const element of urls) {
       let probabilityContainer = `<div class="probability">${element.probability}</div>`;
-
       let container = bar.append(
-        $(
-          `<a href=${element.url} target="_blank"><img src=${element.img} class="rep0st-thumb" />${probabilityContainer}<span title="Als Repost markieren" class="fa fa-comment"></span></a>`
-        )
+        $(`<a href=${element.url} target="_blank"><img src=${element.img} class="rep0st-thumb" />${probabilityContainer}<span title="Als Repost markieren" class="fa fa-comment"></span></a>`)
       );
 
-      let comment = container.find(
-        `a[href='${element.url}'] > .fa.fa-comment`
-      )[0];
-
+      let comment = container.find(`a[href='${element.url}'] > .fa.fa-comment`)[0];
       comment.addEventListener("click", (e: MouseEvent) => {
         e.preventDefault();
         let body = $(document.body);
@@ -184,27 +173,31 @@ export default class Rep0st implements PoweruserModule {
     }
   }
 
-  // ---- pr0.app ----
-
   private initPr0App() {
-    watchItem((id, media) => {
-      const eligible =
-        id !== null && media !== null && !media.isVideo && !media.isGif;
+    this.pr0AppActive = true;
 
-      syncFloatingButton(PR0APP_REP0ST_BUTTON, "rep0st?", 56, eligible, () =>
-        this.checkPr0AppImage()
-      );
+    // watchItem wird nur einmal registriert. Beim erneuten Aktivieren wird der bestehende
+    // Watcher über pr0AppActive wieder freigegeben; das verhindert doppelte Listener.
+    if (!this.watcherRegistered) {
+      this.watcherRegistered = true;
+      watchItem((id, media) => {
+        if (!this.pr0AppActive) {
+          return;
+        }
 
-      // Panel schließen, wenn der Post gewechselt wurde oder kein Bild mehr offen ist.
-      if (!eligible || this.panelItemId !== id) {
-        const panel = document.getElementById(PR0APP_REP0ST_PANEL);
-        if (panel !== null) panel.remove();
-        this.panelItemId = null;
-      }
-    });
+        const eligible = id !== null && media !== null && !media.isVideo && !media.isGif;
+        syncFloatingButton(PR0APP_REP0ST_BUTTON, "rep0st?", 56, eligible, () =>
+          this.checkPr0AppImage()
+        );
+
+        if (!eligible || this.panelItemId !== id) {
+          document.getElementById(PR0APP_REP0ST_PANEL)?.remove();
+          this.panelItemId = null;
+        }
+      });
+    }
   }
 
-  // Der Filter-Button der Navbar zeigt die aktiven Flags (z. B. "SFW").
   private getPr0AppFlags(): string[] {
     const known = ["sfw", "nsfw", "nsfl", "nsfp", "pol"];
     const button = document.querySelector<HTMLButtonElement>('button[title="Filter"]');
@@ -226,9 +219,7 @@ export default class Rep0st implements PoweruserModule {
     body.textContent = "Suche läuft...";
     this.panelItemId = id;
 
-    // Der rep0st-Dienst kennt die alten Hosts; die Medien liegen unter gleichem Pfad auch auf *.pr0gramm.com.
     const legacyUrl = media.url.replace(/\.pr0\.app\//i, ".pr0gramm.com/");
-
     const dta = new FormData();
     dta.append("image", new Blob([], { type: "application/octet-stream" }), "");
     dta.append("url", legacyUrl);
@@ -242,8 +233,7 @@ export default class Rep0st implements PoweruserModule {
       headers: {
         "cache-control": "no-cache",
         "Upgrade-Insecure-Requests": "1",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8",
       },
       overrideMimeType: "multipart/form-data",
       // @ts-ignore
@@ -257,13 +247,10 @@ export default class Rep0st implements PoweruserModule {
 
   private renderPr0AppResults(body: HTMLDivElement, html: string, currentId: number) {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const links = Array.from(
-      doc.querySelectorAll<HTMLAnchorElement>(".search-results a")
-    );
+    const links = Array.from(doc.querySelectorAll<HTMLAnchorElement>(".search-results a"));
     body.textContent = "";
 
     let shown = 0;
-    // Das erste Ergebnis ist der Post selbst.
     for (let i = 1; i < links.length; i++) {
       const link = links[i];
       const href = link.getAttribute("href") || "";
@@ -280,8 +267,7 @@ export default class Rep0st implements PoweruserModule {
       row.href = `https://pr0.app/new/${idMatch[1]}`;
       row.target = "_blank";
       row.rel = "noopener";
-      row.style.cssText =
-        "display:flex;align-items:center;gap:8px;margin:6px 0;color:inherit;text-decoration:none;";
+      row.style.cssText = "display:flex;align-items:center;gap:8px;margin:6px 0;color:inherit;text-decoration:none;";
 
       if (rawSrc !== null) {
         const original = new URL(rawSrc, "https://rep0st.rene8888.at/").href;
@@ -299,7 +285,6 @@ export default class Rep0st implements PoweruserModule {
       const text = document.createElement("span");
       text.textContent = `#${idMatch[1]}  ${probability}`;
       row.append(text);
-
       body.append(row);
       shown++;
     }

@@ -16,14 +16,12 @@ import {
   startLocationWatcher,
 } from "@/pr0app/Router";
 
-// Magic Strings
 const viewedPostsStorageV1 = "viewed_posts";
 const viewedPostsStorageV2 = "viewed_posts_binary";
 const viewedPostsStorageBackup = "viewed_posts_backup";
 const pr0grammBitsVersionHeader = "X-pr0gramm-Bits-Version";
 const pr0grammNonceHeader = "X-pr0gramm-Nonce";
 
-// Feed-Kacheln auf pr0.app sind <a data-item-id="..." href="/new/...">.
 const PR0APP_STYLE = `
 a[data-p0w-seen] > img { opacity: .35; filter: grayscale(.5); transition: opacity .1s; }
 a[data-p0w-seen]:hover > img { opacity: 1; filter: none; }
@@ -36,18 +34,15 @@ export default class ViewedPostsMarker implements PoweruserModule {
   readonly markOwnFavoritesAsViewed = Settings.get(
     "ViewedPostsMarker.settings.mark_own_favorites_as_viewed"
   );
-  readonly syncRead = Settings.get(
-    "ViewedPostsMarker.settings.sync_read",
-    false
-  );
-  readonly syncWrite = Settings.get(
-    "ViewedPostsMarker.settings.sync_write",
-    false
-  );
+  readonly syncRead = Settings.get("ViewedPostsMarker.settings.sync_read", false);
+  readonly syncWrite = Settings.get("ViewedPostsMarker.settings.sync_write", false);
 
   private syncVersion: number | null = null;
   private viewedPosts: number[] = [];
   private needsSync = false;
+  private observer: MutationObserver | null = null;
+  private markTimer: number | undefined;
+  private locationHandler: (() => void) | null = null;
 
   async load() {
     if (isPr0App) {
@@ -85,26 +80,46 @@ export default class ViewedPostsMarker implements PoweruserModule {
       _this.checkAndMarkItems(Object.keys(items).map((i) => Number(i)));
     }
 
-    window.addEventListener("itemOpened", (ev: Event & any ) => {
+    window.addEventListener("itemOpened", (ev: Event & any) => {
       const id = Number(ev.data.itemData.id);
       _this.mergeIntoViewedPosts([id]);
       ViewedPostsMarker.markAsViewed(id);
     });
 
-    // Fix audio-controls
     Utils.addVideoConstants();
     loadStyle(style);
   }
 
-  // ---- pr0.app ----
+  async unload() {
+    if (!isPr0App) {
+      return;
+    }
 
-  // Lokale Markierung (ohne Abgleich mit dem Server): Ein Post gilt als gesehen, sobald seine
-  // Detailseite geöffnet wurde. Gesehene Kacheln im Feed werden abgedunkelt.
+    if (this.locationHandler !== null) {
+      window.removeEventListener(LOCATION_CHANGE_EVENT, this.locationHandler);
+      this.locationHandler = null;
+    }
+
+    this.observer?.disconnect();
+    this.observer = null;
+    window.clearTimeout(this.markTimer);
+    this.markTimer = undefined;
+
+    document.querySelectorAll('[data-p0w-seen]').forEach((element) => {
+      element.removeAttribute('data-p0w-seen');
+    });
+
+    Array.from(document.head.querySelectorAll('style')).forEach((styleElement) => {
+      if ((styleElement.textContent ?? '').includes('data-p0w-seen')) {
+        styleElement.remove();
+      }
+    });
+  }
+
   private loadPr0App() {
     this.updateViewedPosts(this.loadFromLocalStorage());
     loadStyle(PR0APP_STYLE);
 
-    let markTimer: number | undefined;
     const mark = () => {
       document
         .querySelectorAll<HTMLAnchorElement>("a[data-item-id]")
@@ -117,9 +132,10 @@ export default class ViewedPostsMarker implements PoweruserModule {
           }
         });
     };
+
     const scheduleMark = () => {
-      window.clearTimeout(markTimer);
-      markTimer = window.setTimeout(mark, 150);
+      window.clearTimeout(this.markTimer);
+      this.markTimer = window.setTimeout(mark, 150);
     };
 
     const recordCurrent = () => {
@@ -133,11 +149,12 @@ export default class ViewedPostsMarker implements PoweruserModule {
     };
 
     startLocationWatcher();
+    this.locationHandler = recordCurrent;
     window.addEventListener(LOCATION_CHANGE_EVENT, recordCurrent);
-    new MutationObserver(scheduleMark).observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
+
+    this.observer?.disconnect();
+    this.observer = new MutationObserver(scheduleMark);
+    this.observer.observe(document.body, { childList: true, subtree: true });
 
     recordCurrent();
     scheduleMark();
@@ -145,14 +162,12 @@ export default class ViewedPostsMarker implements PoweruserModule {
 
   static markAsViewed(id: number) {
     let elem = document.querySelector(`#item-${id} > p-thumbnail`);
-
     if (elem) {
       elem.setAttribute("seen", "");
     }
   }
 
   getSettings(): ModuleSetting[] {
-    // Die Optionen betreffen nur die alte Seite (Sammlungen, Server-Abgleich).
     if (isPr0App) {
       return [];
     }
@@ -161,30 +176,25 @@ export default class ViewedPostsMarker implements PoweruserModule {
       {
         id: "mark_own_favorites_as_viewed",
         title: "Eigene Favoriten ebenfalls als gelesen markieren",
-        description:
-          "Markiert Posts in den persönlichen Sammlungen als gelesen",
+        description: "Markiert Posts in den persönlichen Sammlungen als gelesen",
         type: "checkbox",
       },
       {
         id: "sync_read",
         title: "<strong>Lesend</strong> Synchronisieren",
-        description:
-          "Synchronisiert <strong>LESEND</strong> mit den pr0gramm Servern. Das bedeutet, dass gesehene Posts aus der App in p0weruser übertragen werden, aber nicht umgekehrt",
+        description: "Synchronisiert <strong>LESEND</strong> mit den pr0gramm Servern.",
         type: "checkbox",
       },
       {
         id: "sync_write",
-        title:
-          "<strong>Schreibend</strong> Synchronisieren <u><strong>!!! VORSICHT !!!</strong></u>",
-        description:
-          "Synchronisiert <strong>SCHREIBEND</strong> mit den pr0gramm Servern. Funktioniert nur in Verbindung mit der Lesenden Option. <strong>Änderungen an der Schnittstelle oder ein Bug in p0weruser kann die Posts kaputt machen. Außerdem ist das Feature noch nicht ausgiebig getestet. Benutzung auf eigene Gefahr!</strong>",
+        title: "<strong>Schreibend</strong> Synchronisieren <u><strong>!!! VORSICHT !!!</strong></u>",
+        description: "Synchronisiert <strong>SCHREIBEND</strong> mit den pr0gramm Servern.",
         type: "checkbox",
       },
     ];
   }
 
   private async sync() {
-    // When a user is logged in we can try to synchronize with pr0gramm servers
     if (p.user.id !== undefined) {
       try {
         if (this.syncRead) {
@@ -211,9 +221,7 @@ export default class ViewedPostsMarker implements PoweruserModule {
   }
 
   private async loadFromApi(): Promise<number[]> {
-    const response = await fetch(
-      "/api/seen/data?compressed=false&binary=true"
-    );
+    const response = await fetch("/api/seen/data?compressed=false&binary=true");
     if (!response.ok) {
       return [];
     }
@@ -222,18 +230,13 @@ export default class ViewedPostsMarker implements PoweruserModule {
     if (this.syncVersion === version) {
       return this.viewedPosts;
     }
-
     this.syncVersion = version;
     return this.parseSeenPostIdsFromBinary(new Uint8Array(buffer));
   }
 
   private loadFromLocalStorage(): number[] {
-    const binaryViewedPosts =
-      window.localStorage.getItem(viewedPostsStorageV2) || "";
-    const encoded = Uint8Array.from(atob(binaryViewedPosts), (c) =>
-      c.charCodeAt(0)
-    );
-
+    const binaryViewedPosts = window.localStorage.getItem(viewedPostsStorageV2) || "";
+    const encoded = Uint8Array.from(atob(binaryViewedPosts), (c) => c.charCodeAt(0));
     return this.parseSeenPostIdsFromBinary(encoded);
   }
 
@@ -247,7 +250,6 @@ export default class ViewedPostsMarker implements PoweruserModule {
     }
 
     const binary = this.convertPostIdsToBinary(ids);
-
     const compressed = deflate(binary, { level: 9 });
 
     const response = await fetch("/api/seen/update", {
@@ -265,38 +267,29 @@ export default class ViewedPostsMarker implements PoweruserModule {
     }
 
     const parsedResponse = (await response.json()) as SetBitsResponse;
-
     if (!parsedResponse.success) {
       throw new Error("Could not update seen bits");
     }
-
     this.syncVersion = parsedResponse.version;
   }
 
   private writeToLocalStorage(ids: number[]) {
     const binary = this.convertPostIdsToBinary(ids);
-
     let decoded = "";
     for (let i = 0; i < binary.length; i += 100_000) {
       const chunk = binary.slice(i, i + 100_000);
-      // We need to do it in chunks because otherwise an error is thrown.
-      // 500.000 seems to work fine.
       decoded += String.fromCharCode(...chunk);
     }
-
     window.localStorage.setItem(viewedPostsStorageV2, btoa(decoded));
   }
 
   private migrate() {
     const lsViewedPosts = window.localStorage.getItem(viewedPostsStorageV1);
-
     if (lsViewedPosts === null) {
       throw new Error("Viewed Posts where not found");
     }
     const parsedPosts = JSON.parse(lsViewedPosts) as number[];
 
-    // For better safety we try load the viewed posts in binary representation
-    // and merge them into our parse posts
     const lsViewedPostsV2 = window.localStorage.getItem(viewedPostsStorageV2);
     if (lsViewedPostsV2 !== null) {
       const ids = this.loadFromLocalStorage();
@@ -310,12 +303,9 @@ export default class ViewedPostsMarker implements PoweruserModule {
 
   private needsMigration(): boolean {
     const lsViewedPosts = window.localStorage.getItem(viewedPostsStorageV1);
-    // Using the Settings.set() methods from p0weruser it is possible
-    // for the value to be "true".
     if (lsViewedPosts === null || lsViewedPosts === "true") {
       return false;
     }
-
     const parsedPosts = JSON.parse(lsViewedPosts) as number[];
     return parsedPosts.length > 0;
   }
@@ -324,9 +314,8 @@ export default class ViewedPostsMarker implements PoweruserModule {
     const getIndex = (value: number, arr: number[]) => {
       let low = 0;
       let high = arr.length;
-
       while (low < high) {
-        let mid = (low + high) >>> 1;
+        const mid = (low + high) >>> 1;
         if (arr[mid] < value) low = mid + 1;
         else high = mid;
       }
@@ -343,25 +332,17 @@ export default class ViewedPostsMarker implements PoweruserModule {
   }
 
   private updateViewedPosts(ids: number[]) {
-    // Note that we need to sort the array because we want to do some binary search
-    // operation on it.
-    // This method needs to be called whenever the viewed posts are being updated.
-    // Do not attempt to update the property on your own
     this.viewedPosts = ids.sort((a, b) => a - b);
   }
 
   private isSeen(id: number): boolean {
-    // Binary search through the array
     let start = 0;
     let end = this.viewedPosts.length - 1;
-
     while (start <= end) {
       const mid = Math.floor((start + end) / 2);
-
       if (this.viewedPosts[mid] === id) {
         return true;
       }
-
       if (id < this.viewedPosts[mid]) {
         end = mid - 1;
       } else {
@@ -373,58 +354,31 @@ export default class ViewedPostsMarker implements PoweruserModule {
 
   private convertPostIdsToBinary(ids: number[]): Uint8Array {
     const seenBits = new Uint8Array(8_000_000 / 8).fill(0);
-
     for (const id of ids) {
       const idx = Math.trunc(id / 8);
       if (idx < 0 || idx >= seenBits.length) {
         throw new Error(`ID ${id} exceeded limit`);
       }
-      const value = seenBits[idx];
-      const update = value | (1 << (7 - (id % 8)));
-      seenBits[idx] = update;
+      seenBits[idx] |= 1 << (7 - (id % 8));
     }
-
     return seenBits;
   }
 
   private parseSeenPostIdsFromBinary(bytes: Uint8Array): number[] {
     let arr: number[] = [];
-
     for (let index = 0; index < bytes.length; index++) {
-      const element = bytes[index];
-      arr.push(...this.parsePostIdFromByte(element, index));
+      arr.push(...this.parsePostIdFromByte(bytes[index], index));
     }
     return arr;
   }
 
   private parsePostIdFromByte(byte: number, index: number): number[] {
     let arr = [];
-
-    /*
-     * Example:
-     *   Byte: 0xB3 (10110011)
-     *   Index: 2
-     *
-     * | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | Index |
-     * |---|---|---|---|---|---|---|---|-------|
-     * | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 1 |   2   |
-     *
-     * Contains the follwing post IDs:
-     *   - 16 (seen)
-     *   - 17
-     *   - 18 (seen)
-     *   - 19 (seen)
-     *   - 20
-     *   - 21
-     *   - 22 (seen)
-     *   - 23 (seen)
-     */
     for (let i = 0; i < 8; i++) {
       if ((byte & (1 << i)) !== 0) {
         arr.push(7 - i + 8 * index);
       }
     }
-
     return arr;
   }
 }

@@ -8,7 +8,6 @@ import {
 } from '@/pr0app/Router';
 import { getOriginalTitle } from '@/pr0app/Title';
 
-// Medien auf pr0.app liegen auf img.pr0.app / full.pr0.app / vid*.pr0.app (Thumbnails auf thumb.pr0.app).
 const PR0APP_MEDIA_URL = /^https?:\/\/(?:img|full|vid[\w-]*)\.pr0\.app\//i;
 
 const DOWNLOAD_ICON =
@@ -22,6 +21,7 @@ export default class DownloadButton implements PoweruserModule {
 
     private pr0AppButton: HTMLButtonElement | null = null;
     private pr0AppTimer: number | undefined;
+    private pr0AppObserver: MutationObserver | null = null;
 
     async load() {
       if (isPr0App) {
@@ -31,13 +31,25 @@ export default class DownloadButton implements PoweruserModule {
       this.initDownloadButton();
     }
 
+    async unload() {
+      if (!isPr0App) {
+        return;
+      }
+
+      window.clearTimeout(this.pr0AppTimer);
+      this.pr0AppTimer = undefined;
+      this.pr0AppObserver?.disconnect();
+      this.pr0AppObserver = null;
+      this.pr0AppButton?.remove();
+      this.pr0AppButton = null;
+    }
+
     createButton(data: StreamItem) {
       const itemInfoBox = document.querySelectorAll(".item-info")[0];
       const downloadButton = document.createElement("button");
       downloadButton.setAttribute("id", "p0weruser-download-button");
       downloadButton.textContent = "D0wnload";
       downloadButton.onclick = this.onDownloadClick.bind(this, data);
-
       itemInfoBox.append(downloadButton);
     }
 
@@ -66,8 +78,6 @@ export default class DownloadButton implements PoweruserModule {
         });
     }
 
-    // ---- pr0.app ----
-
     private initPr0AppButton() {
       startLocationWatcher();
       const schedule = () => {
@@ -75,14 +85,12 @@ export default class DownloadButton implements PoweruserModule {
         this.pr0AppTimer = window.setTimeout(() => this.refreshPr0AppButton(), 250);
       };
       window.addEventListener(LOCATION_CHANGE_EVENT, schedule);
-      new MutationObserver(schedule).observe(document.body, {
-        childList: true,
-        subtree: true,
-      });
+      this.pr0AppObserver?.disconnect();
+      this.pr0AppObserver = new MutationObserver(schedule);
+      this.pr0AppObserver.observe(document.body, { childList: true, subtree: true });
       schedule();
     }
 
-    // Sucht das größte sichtbare Bild/Video, dessen URL auf einem pr0.app-Medienhost liegt.
     private findPr0AppMediaUrl(): string | null {
       let bestUrl: string | null = null;
       let bestArea = 0;
@@ -138,7 +146,6 @@ export default class DownloadButton implements PoweruserModule {
         this.pr0AppButton = button;
       }
 
-      // Direkt vor dem "Hochlad melden"-Button im selben Container platzieren.
       if (
         this.pr0AppButton.parentElement !== container ||
         this.pr0AppButton.nextElementSibling !== reportButton
@@ -151,16 +158,10 @@ export default class DownloadButton implements PoweruserModule {
       const extMatch = new URL(url).pathname.match(/\.[a-zA-Z0-9]+$/);
       const ext = extMatch !== null ? extMatch[0] : ".bin";
 
-      // Titel auf pr0.app: "tag1, tag2, tag3 - pr0.app"
       const title = getOriginalTitle();
       const suffix = /\s-\spr0\.app\s*$/i;
       const tags = suffix.test(title)
-        ? title
-            .replace(suffix, "")
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean)
-            .slice(0, 6)
+        ? title.replace(suffix, "").split(",").map((t) => t.trim()).filter(Boolean).slice(0, 6)
         : [];
       const safeTags = tags.map((t) => t.replace(/[\\/:*?"<>|\s]+/g, "-")).join("_");
 

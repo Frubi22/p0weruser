@@ -23,8 +23,7 @@ export default class DefaultFilters implements PoweruserModule {
     readonly nsfwFilter = Settings.get(`${this.id}.settings.nsfw_filter`) as string;
     readonly nsflFilter = Settings.get(`${this.id}.settings.nsfl_filter`) as string;
 
-    constructor() { /* */ }
-
+    private locationHandler: (() => void) | null = null;
 
     getSettings(): ModuleSetting[] {
         return [
@@ -64,7 +63,6 @@ export default class DefaultFilters implements PoweruserModule {
         ];
     }
 
-
     async load() {
         if (isPr0App) {
             this.loadPr0App();
@@ -80,28 +78,31 @@ export default class DefaultFilters implements PoweruserModule {
         }
     }
 
-    /**
-     * 
-     * @returns {string}
-     */
+    // Entfernt nur künftige automatische Weiterleitungen. Bereits gesetzte Filter bleiben erhalten.
+    async unload() {
+        if (!isPr0App) {
+            return;
+        }
+
+        if (this.locationHandler !== null) {
+            window.removeEventListener(LOCATION_CHANGE_EVENT, this.locationHandler);
+            this.locationHandler = null;
+        }
+        window.sessionStorage.removeItem('p0w-defaultfilter-ts');
+    }
+
     getFilter() {
         const currFilters = this.getCurrentFilters();
         const selectedFilters: string[] = [];
 
-        if (currFilters.includes(filterFlags.SFW)) {
-            if (!!this.sfwFilter) {
-                selectedFilters.push(`${this.sfwFilter.trim()}`);
-            }
+        if (currFilters.includes(filterFlags.SFW) && !!this.sfwFilter) {
+            selectedFilters.push(this.sfwFilter.trim());
         }
-        if (currFilters.includes(filterFlags.NSFW)) {
-            if (!!this.nsfwFilter) {
-                selectedFilters.push(`${this.nsfwFilter.trim()}`);
-            }
+        if (currFilters.includes(filterFlags.NSFW) && !!this.nsfwFilter) {
+            selectedFilters.push(this.nsfwFilter.trim());
         }
-        if (currFilters.includes(filterFlags.NSFL)) {
-            if (!!this.nsflFilter) {
-                selectedFilters.push(`${this.nsflFilter.trim()}`);
-            }
+        if (currFilters.includes(filterFlags.NSFL) && !!this.nsflFilter) {
+            selectedFilters.push(this.nsflFilter.trim());
         }
 
         if (selectedFilters.length > 0) {
@@ -119,28 +120,12 @@ export default class DefaultFilters implements PoweruserModule {
         }
 
         const active_filters: number[] = [];
-
-        // SFW
-        if ((flags & 1 << 0) !== 0) {
-            active_filters.push(filterFlags.SFW);
-        }
-
-        // NSFW
-        if ((flags & 1 << 1) !== 0) {
-            active_filters.push(filterFlags.NSFW);
-        }
-
-        // NSFL
-        if ((flags & 1 << 2) !== 0) {
-            active_filters.push(filterFlags.NSFL);
-        }
-
+        if ((flags & 1 << 0) !== 0) active_filters.push(filterFlags.SFW);
+        if ((flags & 1 << 1) !== 0) active_filters.push(filterFlags.NSFW);
+        if ((flags & 1 << 2) !== 0) active_filters.push(filterFlags.NSFL);
         return active_filters;
     }
 
-    // ---- pr0.app ----
-
-    // Greift beim Aufruf von /top oder /new ohne Suchbegriff (auch nach der Weiterleitung von "/").
     private loadPr0App() {
         let previousPath = window.location.pathname;
 
@@ -149,13 +134,14 @@ export default class DefaultFilters implements PoweruserModule {
         }
 
         startLocationWatcher();
-        window.addEventListener(LOCATION_CHANGE_EVENT, () => {
+        this.locationHandler = () => {
             const cameFromRoot = previousPath === '/';
             previousPath = window.location.pathname;
             if (cameFromRoot) {
                 this.applyPr0App();
             }
-        });
+        };
+        window.addEventListener(LOCATION_CHANGE_EVENT, this.locationHandler);
     }
 
     private applyPr0App(): boolean {
@@ -165,12 +151,10 @@ export default class DefaultFilters implements PoweruserModule {
         }
 
         const filter = this.getPr0AppFilter();
-        console.log('[p0weruser] DefaultFilters: Seite =', match[1], ', Filter =', filter || '(keiner)');
         if (!filter) {
             return false;
         }
 
-        // Schutz vor Umleitungsschleifen.
         const key = 'p0w-defaultfilter-ts';
         const last = Number(window.sessionStorage.getItem(key) || 0);
         if (Date.now() - last < 3000) {
@@ -194,15 +178,9 @@ export default class DefaultFilters implements PoweruserModule {
         const flags = this.getPr0AppFlags();
         const selected: string[] = [];
 
-        if (flags.sfw && this.text(this.sfwFilter)) {
-            selected.push(this.text(this.sfwFilter));
-        }
-        if (flags.nsfw && this.text(this.nsfwFilter)) {
-            selected.push(this.text(this.nsfwFilter));
-        }
-        if (flags.nsfl && this.text(this.nsflFilter)) {
-            selected.push(this.text(this.nsflFilter));
-        }
+        if (flags.sfw && this.text(this.sfwFilter)) selected.push(this.text(this.sfwFilter));
+        if (flags.nsfw && this.text(this.nsfwFilter)) selected.push(this.text(this.nsfwFilter));
+        if (flags.nsfl && this.text(this.nsflFilter)) selected.push(this.text(this.nsflFilter));
 
         if (selected.length === 0) {
             return '';
@@ -210,7 +188,6 @@ export default class DefaultFilters implements PoweruserModule {
         return '!' + selected.map((filter) => `(${filter})`).join(' | ');
     }
 
-    // Aktive Filter: bevorzugt aus localStorage (flags:current), sonst aus dem Text des Filter-Buttons.
     private getPr0AppFlags(): { sfw: boolean; nsfw: boolean; nsfl: boolean } {
         const result = { sfw: false, nsfw: false, nsfl: false };
         const fromBits = (bits: number) => {
@@ -226,8 +203,6 @@ export default class DefaultFilters implements PoweruserModule {
         };
 
         const raw = window.localStorage.getItem('flags:current');
-        console.log('[p0weruser] DefaultFilters: flags:current =', raw);
-
         if (raw !== null) {
             try {
                 const parsed = JSON.parse(raw);
@@ -255,7 +230,6 @@ export default class DefaultFilters implements PoweruserModule {
             return result;
         }
 
-        // Fallback: Text des Filter-Buttons, z. B. "SFW".
         const label = (document.querySelector('button[title="Filter"]')?.textContent ?? '').toLowerCase();
         result.nsfw = /\bnsfw\b/.test(label);
         result.nsfl = /\bnsfl\b/.test(label);
