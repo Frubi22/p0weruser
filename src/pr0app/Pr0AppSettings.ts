@@ -8,14 +8,16 @@ const STYLE = `
 #p0w-settings-panel{display:block;color:inherit;font:inherit}
 #p0w-settings-panel h2{margin:0 0 8px;font-size:22px;font-weight:700}
 #p0w-settings-panel .p0w-note{margin:0 0 28px;color:rgba(255,255,255,.6);font-size:13px}
-#p0w-settings-panel .p0w-module{margin:0 0 32px}
-#p0w-settings-panel .p0w-module-title{margin:0 0 4px;font-size:16px;font-weight:600}
-#p0w-settings-panel .p0w-module-description{margin:0 0 18px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
+#p0w-settings-panel .p0w-module{margin:0 0 24px}
 #p0w-settings-panel .p0w-setting{display:flex;align-items:flex-start;gap:16px;padding:12px 0}
 #p0w-settings-panel .p0w-setting-text{flex:1}
 #p0w-settings-panel .p0w-setting-title{display:block;font-weight:600}
 #p0w-settings-panel .p0w-setting-description{display:block;margin-top:3px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
-#p0w-settings-panel .p0w-more{margin:16px 0 4px;color:rgba(255,255,255,.55);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+#p0w-settings-panel .p0w-chevron{flex:0 0 auto;align-self:center;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;font-size:18px;line-height:1;transition:transform .18s ease;opacity:.7}
+#p0w-settings-panel .p0w-chevron:hover{opacity:1;background:rgba(255,255,255,.06)}
+#p0w-settings-panel .p0w-chevron[data-open="true"]{transform:rotate(90deg)}
+#p0w-settings-panel .p0w-chevron:disabled{opacity:.25;cursor:default}
+#p0w-settings-panel .p0w-nested{margin:4px 0 8px 60px;padding:4px 16px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
 #p0w-settings-panel .p0w-toggle{position:relative;display:inline-flex;flex:0 0 auto;width:44px;height:24px;cursor:pointer}
 #p0w-settings-panel .p0w-toggle input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 #p0w-settings-panel .p0w-toggle-track{position:absolute;inset:0;border-radius:999px;background:#3a3a3c;transition:background .18s ease}
@@ -25,10 +27,13 @@ const STYLE = `
 #p0w-settings-panel input[type=text]{width:100%;max-width:420px;padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:inherit}
 `;
 
+type ExtraSetting = { key: string; title: string; description: string };
+
 export default class Pr0AppSettings {
   private readonly modules: PoweruserModule[];
   private activeIds: string[];
   private originalActiveClassName: string | null = null;
+  private readonly collapsed = new Set<string>();
 
   constructor(modules: PoweruserModule[], activated: PoweruserModule[]) {
     const seen = new Set<string>();
@@ -47,6 +52,25 @@ export default class Pr0AppSettings {
     if (location.hash === "#p0weruser") {
       this.openSettingsPanelWhenReady();
     }
+  }
+
+  // Nur diese Module haben verschachtelte Zusatzeinstellungen. Alle anderen haben nur den Modul-Toggle.
+  private getExtraSettings(module: PoweruserModule): ExtraSetting[] {
+    if (typeof module.getSettings !== "function") {
+      return [];
+    }
+    if (module.id !== "AnonymousTitle" && module.id !== "DefaultFilter") {
+      return [];
+    }
+
+    return module
+      .getSettings()
+      .filter((setting) => setting.type === "text")
+      .map((setting) => ({
+        key: `${module.id}.settings.${setting.id}`,
+        title: stripTags(setting.title),
+        description: stripTags(setting.description),
+      }));
   }
 
   private readActiveIds(): string[] {
@@ -89,18 +113,17 @@ export default class Pr0AppSettings {
     return this.activeIds.includes(module.id);
   }
 
-  // Bei F5 mit #p0weruser ist das Einstellungslayout beim Skriptstart möglicherweise noch
-  // nicht gerendert. Deshalb wird das Öffnen wiederholt, bis die Struktur vorhanden ist.
   private openSettingsPanelWhenReady(attempt = 0) {
     const layout = this.getSettingsLayout();
     const content = layout === null ? null : this.getSettingsContent(layout);
+    const aside = layout?.querySelector("aside") ?? null;
 
-    if (layout !== null && content !== null) {
+    if (layout !== null && content !== null && aside !== null) {
       this.openSettingsPanel();
       return;
     }
 
-    if (attempt < 30) {
+    if (attempt < 40) {
       window.setTimeout(() => this.openSettingsPanelWhenReady(attempt + 1), 200);
     }
   }
@@ -145,6 +168,8 @@ export default class Pr0AppSettings {
 
       if (location.hash !== "#p0weruser") {
         this.closeSettingsPanel();
+      } else if (document.getElementById("p0w-settings-panel") === null) {
+        this.openSettingsPanel();
       }
     };
 
@@ -153,10 +178,13 @@ export default class Pr0AppSettings {
     document.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
       const link = target?.closest("a[href^=\"/settings/\"]");
-      if (link === null || link.id === "p0w-settings-entry") {
+      if (link === null || link === undefined || link.id === "p0w-settings-entry") {
         return;
       }
 
+      if (location.hash === "#p0weruser") {
+        history.replaceState(null, "", location.pathname + location.search);
+      }
       this.closeSettingsPanel();
     }, true);
 
@@ -177,23 +205,26 @@ export default class Pr0AppSettings {
     const activeLink = links.find(
       (link) => link.getAttribute("href") === location.pathname
     );
-    const normalLink = links.find((link) => link !== activeLink) ?? links[0];
+    const normalLink = links.find((link) => link !== activeLink);
 
-    if (normalLink !== undefined) {
-      entry.className = normalLink.className;
+    if (normalLink === undefined || activeLink === undefined) {
+      return;
     }
 
+    if (this.originalActiveClassName === null && activeLink.className !== normalLink.className) {
+      this.originalActiveClassName = activeLink.className;
+    }
+
+    const activeClass = this.originalActiveClassName ?? activeLink.className;
+
     if (location.hash === "#p0weruser") {
-      if (activeLink !== undefined) {
-        if (this.originalActiveClassName === null) {
-          this.originalActiveClassName = activeLink.className;
-        }
-        entry.className = activeLink.className;
-        activeLink.className = normalLink?.className ?? activeLink.className;
+      entry.className = activeClass;
+      activeLink.className = normalLink.className;
+    } else {
+      entry.className = normalLink.className;
+      if (this.originalActiveClassName !== null) {
+        activeLink.className = this.originalActiveClassName;
       }
-    } else if (this.originalActiveClassName !== null && activeLink !== undefined) {
-      activeLink.className = this.originalActiveClassName;
-      this.originalActiveClassName = null;
     }
   }
 
@@ -208,7 +239,9 @@ export default class Pr0AppSettings {
       return;
     }
 
-    location.hash = "#p0weruser";
+    if (location.hash !== "#p0weruser") {
+      history.replaceState(null, "", location.pathname + location.search + "#p0weruser");
+    }
     document.getElementById("p0w-settings-panel")?.remove();
 
     const panel = document.createElement("div");
@@ -219,8 +252,7 @@ export default class Pr0AppSettings {
 
     const note = document.createElement("p");
     note.className = "p0w-note";
-    note.textContent =
-      "Einstellungen werden sofort gespeichert. Ein deaktiviertes Modul wird beim nächsten vollständigen Neuladen vollständig entfernt.";
+    note.textContent = "Einstellungen werden sofort gespeichert.";
 
     panel.append(title, note);
 
@@ -234,35 +266,55 @@ export default class Pr0AppSettings {
       }
     });
     content.appendChild(panel);
+
+    this.syncNavigationState();
   }
 
   private buildModule(module: PoweruserModule): HTMLElement {
     const box = document.createElement("section");
     box.className = "p0w-module";
 
-    const toggle = this.buildToggle(
+    const extras = this.getExtraSettings(module);
+    const active = this.isActive(module);
+    const open = active && !this.collapsed.has(module.id);
+
+    const row = this.buildToggle(
       module.name,
       stripTags(module.description),
-      this.isActive(module),
+      active,
       (checked) => this.setModuleActive(module, checked)
     );
 
-    box.append(toggle);
+    if (extras.length > 0) {
+      const chevron = document.createElement("button");
+      chevron.type = "button";
+      chevron.className = "p0w-chevron";
+      chevron.textContent = "\u203A";
+      chevron.title = "Weitere Einstellungen";
+      chevron.setAttribute("aria-label", "Weitere Einstellungen");
+      chevron.setAttribute("aria-expanded", String(open));
+      chevron.setAttribute("data-open", String(open));
+      chevron.disabled = !active;
+      chevron.addEventListener("click", () => {
+        if (this.collapsed.has(module.id)) {
+          this.collapsed.delete(module.id);
+        } else {
+          this.collapsed.add(module.id);
+        }
+        this.openSettingsPanel();
+      });
+      row.append(chevron);
+    }
 
-    const hasAdditionalSettings =
-      this.isActive(module) &&
-      typeof module.getSettings === "function" &&
-      module.getSettings().length > 0;
+    box.append(row);
 
-    if (hasAdditionalSettings) {
-      const clue = document.createElement("div");
-      clue.className = "p0w-more";
-      clue.textContent = "Weitere Einstellungen";
-      box.append(clue);
-
-      for (const setting of module.getSettings()) {
-        box.append(this.buildSetting(module, setting));
+    if (extras.length > 0 && open) {
+      const nested = document.createElement("div");
+      nested.className = "p0w-nested";
+      for (const extra of extras) {
+        nested.append(this.buildTextSetting(extra));
       }
+      box.append(nested);
     }
 
     return box;
@@ -300,6 +352,8 @@ export default class Pr0AppSettings {
         (child as HTMLElement).style.display = "";
       }
     });
+
+    this.syncNavigationState();
   }
 
   private buildToggle(
@@ -341,46 +395,28 @@ export default class Pr0AppSettings {
     return row;
   }
 
-  private buildSetting(
-    module: PoweruserModule,
-    setting: { id: string; title: string; description: string; type: string }
-  ): HTMLElement {
-    const key = `${module.id}.settings.${setting.id}`;
-    const current = Settings.get(key);
+  private buildTextSetting(extra: ExtraSetting): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "p0w-setting";
 
-    if (setting.type === "text" || setting.type === "number") {
-      const row = document.createElement("div");
-      row.className = "p0w-setting";
+    const text = document.createElement("div");
+    text.className = "p0w-setting-text";
+    const title = document.createElement("span");
+    title.className = "p0w-setting-title";
+    title.textContent = extra.title;
+    const description = document.createElement("span");
+    description.className = "p0w-setting-description";
+    description.textContent = extra.description;
 
-      const text = document.createElement("div");
-      text.className = "p0w-setting-text";
-      const title = document.createElement("span");
-      title.className = "p0w-setting-title";
-      title.textContent = stripTags(setting.title);
-      const description = document.createElement("span");
-      description.className = "p0w-setting-description";
-      description.innerHTML = setting.description;
-      text.append(title, description);
+    const input = document.createElement("input");
+    input.type = "text";
+    const current = Settings.get(extra.key);
+    input.value = current === true || current === false ? "" : String(current);
+    input.style.marginTop = "8px";
+    input.addEventListener("change", () => Settings.set(extra.key, input.value));
 
-      const input = document.createElement("input");
-      input.type = setting.type;
-      input.value = current === true ? (setting.type === "number" ? "1" : "") : String(current);
-      input.addEventListener("change", () => {
-        const value = setting.type === "number"
-          ? String(Number(input.value) || 1)
-          : input.value;
-        Settings.set(key, value);
-      });
-
-      row.append(text, input);
-      return row;
-    }
-
-    return this.buildToggle(
-      stripTags(setting.title),
-      stripTags(setting.description),
-      Boolean(current),
-      (checked) => Settings.set(key, String(checked))
-    );
+    text.append(title, description, input);
+    row.append(text);
+    return row;
   }
 }

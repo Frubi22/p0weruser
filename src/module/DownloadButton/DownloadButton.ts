@@ -11,6 +11,9 @@ import { getOriginalTitle } from '@/pr0app/Title';
 // Medien auf pr0.app liegen auf img.pr0.app / full.pr0.app / vid*.pr0.app (Thumbnails auf thumb.pr0.app).
 const PR0APP_MEDIA_URL = /^https?:\/\/(?:img|full|vid[\w-]*)\.pr0\.app\//i;
 
+const DOWNLOAD_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path fill="currentColor" d="M11 3a1 1 0 0 1 2 0v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 12.6V3Zm-7 15a1 1 0 0 1 2 0v1h12v-1a1 1 0 1 1 2 0v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1Z"/></svg>';
+
 export default class DownloadButton implements PoweruserModule {
     readonly id = 'DownloadButton';
     readonly name = 'Download-Button';
@@ -66,8 +69,6 @@ export default class DownloadButton implements PoweruserModule {
     // ---- pr0.app ----
 
     private initPr0AppButton() {
-      if (!this.isDownloadButtonEnabled) return;
-
       startLocationWatcher();
       const schedule = () => {
         window.clearTimeout(this.pr0AppTimer);
@@ -104,11 +105,18 @@ export default class DownloadButton implements PoweruserModule {
       return bestUrl;
     }
 
+    private findReportButton(): HTMLButtonElement | null {
+      return document.querySelector<HTMLButtonElement>(
+        'button[aria-label="Hochlad melden"], button[title="Hochlad melden"]'
+      );
+    }
+
     private refreshPr0AppButton() {
       const id = getItemIdFromLocation();
+      const reportButton = this.findReportButton();
       const hasMedia = id !== null && this.findPr0AppMediaUrl() !== null;
 
-      if (!hasMedia) {
+      if (!hasMedia || reportButton === null || reportButton.parentElement === null) {
         if (this.pr0AppButton !== null) {
           this.pr0AppButton.remove();
           this.pr0AppButton = null;
@@ -116,30 +124,26 @@ export default class DownloadButton implements PoweruserModule {
         return;
       }
 
-      if (this.pr0AppButton === null || !document.body.contains(this.pr0AppButton)) {
+      const container = reportButton.parentElement;
+
+      if (this.pr0AppButton === null) {
         const button = document.createElement("button");
         button.id = "p0weruser-download-button";
         button.type = "button";
-        button.textContent = "D0wnload";
-        button.style.cssText =
-          "padding:6px 12px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:600 13px sans-serif;cursor:pointer;";
+        button.title = "Download";
+        button.setAttribute("aria-label", "Download");
+        button.className = reportButton.className;
+        button.innerHTML = DOWNLOAD_ICON;
         button.addEventListener("click", () => this.onPr0AppDownloadClick());
-
-        const meta = document.querySelector('[data-item-section="meta"]');
-        const reportButton = Array.from(meta?.querySelectorAll("button") ?? [])
-          .find((candidate) => /hochladen\s+melden/i.test(candidate.textContent ?? ""));
-
-        if (meta !== null) {
-          if (reportButton !== undefined) {
-            reportButton.insertAdjacentElement("beforebegin", button);
-          } else {
-            meta.appendChild(button);
-          }
-        } else {
-          document.body.appendChild(button);
-        }
-
         this.pr0AppButton = button;
+      }
+
+      // Direkt vor dem "Hochlad melden"-Button im selben Container platzieren.
+      if (
+        this.pr0AppButton.parentElement !== container ||
+        this.pr0AppButton.nextElementSibling !== reportButton
+      ) {
+        container.insertBefore(this.pr0AppButton, reportButton);
       }
     }
 
