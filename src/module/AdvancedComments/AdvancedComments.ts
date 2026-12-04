@@ -13,20 +13,6 @@ const PR0APP_COLORS = [
 ];
 
 const PR0APP_STYLE = `
-[data-item-section="comments"] article[data-p0w-color] {
-    position: relative;
-}
-[data-item-section="comments"] article[data-p0w-color]::before {
-    content: '';
-    position: absolute;
-    left: -5px;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    border-radius: 1px;
-    pointer-events: none;
-}
-${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] article[data-p0w-color="${i + 1}"]::before { background: ${color}; }`).join('\n')}
 [data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
     border: 1px solid #ee4d2e;
     border-radius: 4px;
@@ -190,11 +176,14 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben: Eigener schmaler Balken links vom Antwort-Kommentar.
+            // Kommentarfarben: Den klickbaren grauen Balken des Einklapp-Buttons einfärben.
             if (colorsEnabled && depth > 0) {
-                article.setAttribute('data-p0w-color', String(((depth - 1) % PR0APP_COLORS.length) + 1));
-            } else {
-                article.removeAttribute('data-p0w-color');
+                const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
+                const collapseButton = article.closest('[id$="-replies"]')
+                    ?.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
+                if (collapseButton !== null && collapseButton !== undefined) {
+                    collapseButton.style.backgroundColor = color;
+                }
             }
 
             // Eigene Kommentare: Rahmen statt roter Schrift.
