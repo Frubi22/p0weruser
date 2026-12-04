@@ -42,6 +42,10 @@ export default class Pr0AppSettings {
     this.activeIds = this.readActiveIds();
     this.injectStyle();
     this.injectSettingsNavigation();
+
+    if (location.hash === "#p0weruser") {
+      this.openSettingsPanel();
+    }
   }
 
   private readActiveIds(): string[] {
@@ -122,9 +126,7 @@ export default class Pr0AppSettings {
 
       this.syncNavigationState();
 
-      if (location.hash === "#p0weruser") {
-        this.openSettingsPanel();
-      } else {
+      if (location.hash !== "#p0weruser") {
         this.closeSettingsPanel();
       }
     };
@@ -142,13 +144,6 @@ export default class Pr0AppSettings {
     }, true);
 
     window.addEventListener("popstate", () => this.closeSettingsPanel());
-    window.addEventListener("hashchange", () => {
-      if (location.hash === "#p0weruser") {
-        this.openSettingsPanel();
-      } else {
-        this.closeSettingsPanel();
-      }
-    });
     new MutationObserver(ensure).observe(document.body, { childList: true, subtree: true });
   }
 
@@ -196,6 +191,7 @@ export default class Pr0AppSettings {
       return;
     }
 
+    location.hash = "#p0weruser";
     document.getElementById("p0w-settings-panel")?.remove();
 
     const panel = document.createElement("div");
@@ -227,52 +223,36 @@ export default class Pr0AppSettings {
     const box = document.createElement("section");
     box.className = "p0w-module";
 
-    const settings = typeof module.getSettings === "function" ? module.getSettings() : [];
-
-    if (settings.length === 0) {
-      box.append(
-        this.buildToggle(
-          module.name,
-          stripTags(module.description),
-          this.isActive(module),
-          (checked) => this.setModuleActive(module, checked)
-        )
-      );
-      return box;
-    }
-
-    // Der erste Checkbox-Toggle ist der Modul-Toggle. Er trägt den Modulnamen und die
-    // Modulbeschreibung; zusätzliche Einstellungen werden darunter normal angezeigt.
-    let primaryHandled = false;
-
-    for (const setting of settings) {
-      if (!primaryHandled && setting.type === "checkbox") {
-        primaryHandled = true;
-        box.append(this.buildPrimaryToggle(module, setting));
-        continue;
-      }
-
-      box.append(this.buildSetting(module, setting));
-    }
-
-    return box;
-  }
-
-  private buildPrimaryToggle(
-    module: PoweruserModule,
-    setting: { id: string; title: string; description: string; type: string }
-  ): HTMLElement {
-    const settingKey = `${module.id}.settings.${setting.id}`;
-
-    return this.buildToggle(
+    const toggle = this.buildToggle(
       module.name,
       stripTags(module.description),
       this.isActive(module),
-      (checked) => {
-        Settings.set(settingKey, String(checked));
-        this.setModuleActive(module, checked);
-      }
+      (checked) => this.setModuleActive(module, checked)
     );
+
+    box.append(toggle);
+
+    // Nur wirklich zusätzliche Einstellungen anzeigen. AdvancedComments hat derzeit keine,
+    // weil der Modul-Toggle bereits die Kommentarfarben steuert.
+    if (module.id === "DefaultFilters" && this.isActive(module)) {
+      const filters = [
+        { id: "sfw_filter", title: "SFW Filter" },
+        { id: "nsfw_filter", title: "NSFW Filter" },
+        { id: "nsfl_filter", title: "NSFL Filter" },
+      ];
+
+      for (const filter of filters) {
+        box.append(
+          this.buildTextSetting(
+            `DefaultFilter.settings.${filter.id}`,
+            filter.title,
+            "Standardfilter für diesen Bereich (ohne führendes !)."
+          )
+        );
+      }
+    }
+
+    return box;
   }
 
   private setModuleActive(module: PoweruserModule, active: boolean) {
@@ -285,6 +265,8 @@ export default class Pr0AppSettings {
     if (active) {
       void module.load();
     }
+
+    this.openSettingsPanel();
   }
 
   private closeSettingsPanel() {
@@ -346,46 +328,32 @@ export default class Pr0AppSettings {
     return row;
   }
 
-  private buildSetting(
-    module: PoweruserModule,
-    setting: { id: string; title: string; description: string; type: string }
+  private buildTextSetting(
+    key: string,
+    title: string,
+    description: string
   ): HTMLElement {
-    const key = `${module.id}.settings.${setting.id}`;
-    const current = Settings.get(key);
+    const row = document.createElement("div");
+    row.className = "p0w-setting";
 
-    if (setting.type === "text" || setting.type === "number") {
-      const row = document.createElement("div");
-      row.className = "p0w-setting";
+    const text = document.createElement("div");
+    text.className = "p0w-setting-text";
+    const titleElement = document.createElement("span");
+    titleElement.className = "p0w-setting-title";
+    titleElement.textContent = title;
+    const descriptionElement = document.createElement("span");
+    descriptionElement.className = "p0w-setting-description";
+    descriptionElement.textContent = description;
+    text.append(titleElement, descriptionElement);
 
-      const text = document.createElement("div");
-      text.className = "p0w-setting-text";
-      const title = document.createElement("span");
-      title.className = "p0w-setting-title";
-      title.textContent = stripTags(setting.title);
-      const description = document.createElement("span");
-      description.className = "p0w-setting-description";
-      description.innerHTML = setting.description;
-      text.append(title, description);
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = String(Settings.get(key, ""));
+    input.addEventListener("change", () => {
+      Settings.set(key, input.value);
+    });
 
-      const input = document.createElement("input");
-      input.type = setting.type;
-      input.value = current === true ? (setting.type === "number" ? "1" : "") : String(current);
-      input.addEventListener("change", () => {
-        const value = setting.type === "number"
-          ? String(Number(input.value) || 1)
-          : input.value;
-        Settings.set(key, value);
-      });
-
-      row.append(text, input);
-      return row;
-    }
-
-    return this.buildToggle(
-      stripTags(setting.title),
-      stripTags(setting.description),
-      Boolean(current),
-      (checked) => Settings.set(key, String(checked))
-    );
+    row.append(text, input);
+    return row;
   }
 }
