@@ -120,7 +120,7 @@ export default class Pr0AppSettings {
     // Klicks auf andere Einstellungslinks schließen das Poweruser-Panel sofort.
     document.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
-      const link = target?.closest("a[href^='/settings/'"]);
+      const link = target?.closest("a[href^=\"/settings/\"]");
       if (link === null || link.id === "p0w-settings-entry") {
         return;
       }
