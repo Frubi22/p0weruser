@@ -10,4 +10,7 @@ export const isPr0App = platform === "pr0app";
 
 // IDs der Module, die bereits auf dem neuen Frontend (pr0.app) funktionieren.
 // Wird erweitert, sobald ein Modul portiert wurde.
-export const PR0APP_SUPPORTED_MODULES: string[] = [];
+export const PR0APP_SUPPORTED_MODULES: string[] = [
+  "AnonymousTitle",
+  "DownloadButton",
+];

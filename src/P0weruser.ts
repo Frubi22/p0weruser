@@ -5,19 +5,21 @@ import Settings from './core/Settings/Settings';
 import { modules } from "./module";
 import styles from "./style.css?inline";
 import { isLegacy, isPr0App, PR0APP_SUPPORTED_MODULES } from "./Platform";
+import Pr0AppSettings from "./pr0app/Pr0AppSettings";
 
+// Auf pr0.app werden nur bereits portierte Module überhaupt erzeugt.
 const createModules = (): PoweruserModule[] => {
   try {
-    return Object.values(modules).map((m) => m());
+    return Object.entries(modules)
+      .filter(([id]) => isLegacy || PR0APP_SUPPORTED_MODULES.includes(id))
+      .map(([, create]) => create());
   } catch (e) {
     console.error("p0weruser: Module konnten nicht erzeugt werden", e);
     return [];
   }
 };
 
-const allModules = createModules().filter(
-  (m) => isLegacy || PR0APP_SUPPORTED_MODULES.includes(m.id)
-);
+const allModules = createModules();
 const loadedModules: PoweruserModule[] = [];
 
 const getActivatedModules = (): PoweruserModule[] => {
@@ -88,11 +90,13 @@ const initLegacy = () => {
   }
 };
 
-// pr0.app ist eine React-SPA ohne das globale Objekt `p`. Settings-UI, EventHandler und Route-Patching
-// sind dort nicht verfügbar; es werden nur Module geladen, die in PR0APP_SUPPORTED_MODULES stehen.
+// pr0.app ist eine React-SPA ohne das globale Objekt `p`. EventHandler und Route-Patching
+// sind dort nicht verfügbar; die Einstellungen laufen über ein eigenes Overlay (Pr0AppSettings),
+// geladen werden nur Module, die in PR0APP_SUPPORTED_MODULES stehen.
 const initPr0App = () => {
   console.info("p0weruser: pr0.app erkannt (experimentell)");
   addStyles();
+  new Pr0AppSettings(allModules, activatedModules);
   if (activatedModules.length > 0) {
     loadModules(activatedModules);
   }
