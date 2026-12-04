@@ -7,6 +7,8 @@ const stripTags = (html: string): string =>
 const STYLE = `
 #p0w-gear{position:fixed;left:12px;bottom:12px;z-index:2147483000;width:34px;height:34px;border-radius:50%;border:1px solid #505052;background:#161618;color:#f2f5f4;font:600 12px sans-serif;cursor:pointer;opacity:.55}
 #p0w-gear:hover{opacity:1}
+#p0w-settings-entry{display:inline-flex;align-items:center;gap:8px;margin:12px 0;padding:8px 14px;border:1px solid #505052;border-radius:6px;background:#1e1e20;color:#f2f5f4;font:600 13px sans-serif;cursor:pointer}
+#p0w-settings-entry:hover{border-color:#ee4d2e;color:#ee4d2e}
 #p0w-overlay{position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center}
 #p0w-panel{background:#1e1e20;color:#f2f5f4;font:14px sans-serif;padding:20px;border-radius:8px;width:min(560px,92vw);max-height:86vh;overflow:auto}
 #p0w-panel h2{margin:0 0 4px;font-size:18px}
@@ -29,6 +31,7 @@ export default class Pr0AppSettings {
     this.activated = activated;
     this.injectStyle();
     this.injectButton();
+    this.injectSettingsEntry();
   }
 
   private injectStyle() {
@@ -45,6 +48,36 @@ export default class Pr0AppSettings {
     button.title = "p0weruser Einstellungen";
     button.addEventListener("click", () => this.open());
     document.body.appendChild(button);
+  }
+
+  // Auf der pr0.app-Einstellungsseite wird ein eigener Einstieg angezeigt. React kann die Seite
+  // beim Navigieren neu rendern; deshalb wird der Button bei Bedarf erneut eingefügt.
+  private injectSettingsEntry() {
+    const ensure = () => {
+      if (!location.pathname.startsWith("/settings")) {
+        return;
+      }
+
+      if (document.getElementById("p0w-settings-entry") !== null) {
+        return;
+      }
+
+      const main = document.querySelector("main");
+      if (main === null) {
+        return;
+      }
+
+      const button = document.createElement("button");
+      button.id = "p0w-settings-entry";
+      button.type = "button";
+      button.textContent = "p0weruser-Einstellungen";
+      button.addEventListener("click", () => this.open());
+
+      main.insertBefore(button, main.firstChild);
+    };
+
+    ensure();
+    new MutationObserver(ensure).observe(document.body, { childList: true, subtree: true });
   }
 
   private open() {
