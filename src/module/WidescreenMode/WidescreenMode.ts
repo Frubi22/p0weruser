@@ -9,8 +9,6 @@ import {
   startLocationWatcher,
 } from "@/pr0app/Router";
 
-const PR0APP_WIDESCREEN_CLASS = "p0w-widescreen";
-
 export default class WidescreenMode implements PoweruserModule {
   readonly id = "WidescreenMode";
   readonly name = "Widescreen Mode";
@@ -18,8 +16,8 @@ export default class WidescreenMode implements PoweruserModule {
 
   private enabled = Settings.get("WidescreenMode.settings.enabled", false) as boolean;
 
-  private wheelHandler: ((e: WheelEvent) => void) | null = null;
   private lastWheel = 0;
+  private frame: number | undefined;
 
   async load() {
     if (isPr0App) {
@@ -41,69 +39,97 @@ export default class WidescreenMode implements PoweruserModule {
     document.documentElement.classList.remove("p0w-widescreen");
   }
 
+  // ---- pr0.app ----
+
   private loadPr0App() {
     console.log("[p0weruser] WidescreenMode geladen, enabled =", this.enabled);
-
-    if (this.enabled) {
-      this.enable();
-      console.log(
-        "[p0weruser] WidescreenMode Klasse gesetzt:",
-        document.documentElement.classList.contains("p0w-widescreen")
-      );
-    }
-    loadStyle(style);
-
-    startLocationWatcher();
-    window.addEventListener(LOCATION_CHANGE_EVENT, () => this.attachWheelHandler());
-
-    const observer = new MutationObserver(() => this.attachWheelHandler());
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    this.attachWheelHandler();
-  }
-
-  private attachWheelHandler() {
-    if (this.wheelHandler !== null) {
-      window.removeEventListener("wheel", this.wheelHandler, { capture: true });
-      this.wheelHandler = null;
-    }
-
     if (!this.enabled) {
       return;
     }
 
-    const id = getItemIdFromLocation();
-    if (id === null) {
+    this.enable();
+    loadStyle(style);
+
+    startLocationWatcher();
+    window.addEventListener(LOCATION_CHANGE_EVENT, () => this.scheduleUpdate());
+    window.addEventListener("resize", () => this.scheduleUpdate());
+    new MutationObserver(() => this.scheduleUpdate()).observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    // Einmalig registrieren. Der Handler prüft selbst, ob er reagieren soll.
+    window.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
+
+    this.scheduleUpdate();
+  }
+
+  private scheduleUpdate() {
+    window.cancelAnimationFrame(this.frame as number);
+    this.frame = window.requestAnimationFrame(() => this.updateLayoutVars());
+  }
+
+  // Der Beitrag liegt auf pr0.app im Feed-Grid. Wir legen ihn per CSS fixiert über den Inhaltsbereich
+  // und messen dafür Navbar-Unterkante, linke Kante des Feeds und die Hintergrundfarbe.
+  private updateLayoutVars() {
+    const display = document.querySelector<HTMLElement>('[id^="item-display-"]');
+    if (display === null) {
       return;
     }
 
-    const handler = (e: WheelEvent) => {
-      const now = Date.now();
-      if (now - this.lastWheel < 400) {
-        e.preventDefault();
-        return;
-      }
-      this.lastWheel = now;
+    const root = document.documentElement;
+    const nav = document.querySelector<HTMLElement>("nav[data-desktop-navbar]");
+    const feed = display.parentElement;
 
-      const next =
-        e.deltaY > 0
-          ? document.querySelector<HTMLAnchorElement>('a[title="Nächster Hochlad"]')
-          : document.querySelector<HTMLAnchorElement>('a[title="Vorheriger Hochlad"]');
+    const top = nav !== null ? Math.max(0, Math.round(nav.getBoundingClientRect().bottom)) : 0;
+    const left = feed !== null ? Math.max(0, Math.round(feed.getBoundingClientRect().left)) : 0;
 
-      if (next !== null) {
-        e.preventDefault();
-        next.click();
+    let bg = window.getComputedStyle(document.body).backgroundColor;
+    if (bg === "rgba(0, 0, 0, 0)" || bg === "transparent") {
+      bg = window.getComputedStyle(root).backgroundColor;
+    }
+    if (bg === "rgba(0, 0, 0, 0)" || bg === "transparent") {
+      bg = "#16161a";
+    }
+
+    const set = (name: string, value: string) => {
+      if (root.style.getPropertyValue(name) !== value) {
+        root.style.setProperty(name, value);
       }
     };
-
-    window.addEventListener("wheel", handler, {
-      capture: true,
-      passive: false,
-    });
-    this.wheelHandler = handler;
-
-    console.log("[p0weruser] WidescreenMode Wheel-Handler aktiv für Post", id);
+    set("--p0w-top", `${top}px`);
+    set("--p0w-left", `${left}px`);
+    set("--p0w-bg", bg);
   }
+
+  private onWheel = (e: WheelEvent) => {
+    if (!this.enabled || e.ctrlKey || getItemIdFromLocation() === null) {
+      return;
+    }
+
+    // Nur über dem Medium navigieren. Kommentare und Meta scrollen normal.
+    const target = e.target as Element | null;
+    if (target === null || target.closest('[data-item-section="media"]') === null) {
+      return;
+    }
+
+    e.preventDefault();
+
+    const now = Date.now();
+    if (now - this.lastWheel < 400) {
+      return;
+    }
+    this.lastWheel = now;
+
+    const title = e.deltaY > 0 ? "Nächster Hochlad" : "Vorheriger Hochlad";
+    const link =
+      document.querySelector<HTMLAnchorElement>(`[data-item-section="media"] a[title="${title}"]`) ??
+      document.querySelector<HTMLAnchorElement>(`a[title="${title}"]`);
+
+    if (link !== null) {
+      link.click();
+    }
+  };
 
   getSettings() {
     // Auf pr0.app gibt es vorerst nur An/Aus. Die alten Optionen (Grid, Spalten, Gap,
@@ -113,7 +139,7 @@ export default class WidescreenMode implements PoweruserModule {
         {
           id: "enabled",
           title: "Widescreen Mode aktivieren",
-          description: "Nutze die volle Breite deines Bildschirms.",
+          description: "Kommentare links, Medium füllt den Platz, Mausrad über dem Medium wechselt den Post.",
           type: "checkbox",
         },
       ];

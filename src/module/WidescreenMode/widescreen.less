@@ -1,64 +1,99 @@
 // WidescreenMode für pr0.app.
-// Struktur (aus dem Snapshot):
-//   #item-display-<id>
-//     div[data-item-layout="modern"]
-//       div[data-item-section="media"]
-//       div[data-item-section="meta"]
-//       div[data-item-section="comments"]
+// Struktur (gemessen):
+//   div[data-grid=true]                (Feed-Grid)
+//     #item-display-<id>             (liegt im Feed-Grid, spannt alle Spalten)
+//       div[data-item-display]
+//         div[data-item-layout="modern"]
+//           div[data-item-section="media"]
+//           div[data-item-section="meta"]
+//           div[data-item-section="comments"]
+// Die Variablen --p0w-top, --p0w-left und --p0w-bg setzt das Skript per JS.
 
 html.p0w-widescreen {
-  body {
+  // Kein Seitenscroll, solange ein Beitrag offen ist.
+  body:has([id^="item-display-"]) {
     overflow: hidden !important;
   }
 
+  // Der Beitrag füllt den Inhaltsbereich rechts der Seitenleiste.
   [id^="item-display-"] {
-    display: grid !important;
-    grid-template-columns: 380px 1fr !important;
-    grid-template-rows: 1fr !important;
-    height: calc(100vh - 64px) !important;
-    width: 100% !important;
-    overflow: hidden !important;
-  }
-
-  div[data-item-section="comments"] {
-    grid-column: 1 !important;
-    grid-row: 1 !important;
-    order: -1 !important;
-    height: 100% !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    padding-right: 8px !important;
-  }
-
-  div[data-item-section="media"] {
-    grid-column: 2 !important;
-    grid-row: 1 !important;
-    height: 100% !important;
-    width: 100% !important;
-    overflow: hidden !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  div[data-item-section="meta"] {
-    grid-column: 2 !important;
-    grid-row: 2 !important;
-    max-height: 220px !important;
-    overflow-y: auto !important;
-  }
-
-  div[data-item-section="media"] img,
-  div[data-item-section="media"] video {
-    max-width: 100% !important;
-    max-height: 100% !important;
+    position: fixed !important;
+    top: var(--p0w-top, 0px) !important;
+    left: var(--p0w-left, 0px) !important;
+    right: 0 !important;
+    bottom: 0 !important;
     width: auto !important;
     height: auto !important;
+    z-index: 50 !important;
+    background: var(--p0w-bg, #16161a) !important;
+    overflow: hidden !important;
+    display: block !important;
+  }
+
+  [id^="item-display-"] > [data-item-display] {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+  }
+
+  // Zweispaltiges Layout: Kommentare links, Medium und Meta rechts.
+  [id^="item-display-"] [data-item-layout] {
+    display: grid !important;
+    grid-template-columns: 420px minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) auto !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    gap: 0 !important;
+  }
+
+  [data-item-layout] > [data-item-section="comments"] {
+    grid-column: 1 !important;
+    grid-row: 1 / span 2 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain !important;
+    padding: 8px !important;
+  }
+
+  [data-item-layout] > [data-item-section="media"] {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    position: relative !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    height: 100% !important;
+    width: 100% !important;
+  }
+
+  [data-item-layout] > [data-item-section="meta"] {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    max-height: 240px !important;
+    overflow-y: auto !important;
+  }
+
+  // Bild/Video füllt den Bereich, ohne ihn zu sprengen.
+  [data-item-section="media"] > div:first-child {
+    position: static !important;
+  }
+
+  [data-item-section="media"] img,
+  [data-item-section="media"] video:not([style*="display: none"]) {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
     object-fit: contain !important;
   }
 
-  div[data-item-section="media"] a[title="Nächster Hochlad"],
-  div[data-item-section="media"] a[title="Vorheriger Hochlad"] {
+  // Pfeile bleiben über dem Medium klickbar.
+  [data-item-section="media"] a[title="Nächster Hochlad"],
+  [data-item-section="media"] a[title="Vorheriger Hochlad"] {
     z-index: 10 !important;
   }
 }
