@@ -13,6 +13,20 @@ const PR0APP_COLORS = [
 ];
 
 const PR0APP_STYLE = `
+[data-item-section="comments"] article[data-p0w-color] {
+    position: relative;
+}
+[data-item-section="comments"] article[data-p0w-color]::before {
+    content: '';
+    position: absolute;
+    left: -5px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: 1px;
+    pointer-events: none;
+}
+${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] article[data-p0w-color="${i + 1}"]::before { background: ${color}; }`).join('\n')}
 [data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
     border: 1px solid #ee4d2e;
     border-radius: 4px;
@@ -176,14 +190,11 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben: Den vorhandenen grauen Balken direkt einfärben.
+            // Kommentarfarben: Eigener schmaler Balken links vom Antwort-Kommentar.
             if (colorsEnabled && depth > 0) {
-                const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
-                const borderHost = this.findBorderHost(article);
-                if (borderHost !== null) {
-                    borderHost.style.borderLeft = `3px solid ${color}`;
-                    borderHost.style.borderLeftColor = color;
-                }
+                article.setAttribute('data-p0w-color', String(((depth - 1) % PR0APP_COLORS.length) + 1));
+            } else {
+                article.removeAttribute('data-p0w-color');
             }
 
             // Eigene Kommentare: Rahmen statt roter Schrift.
@@ -197,23 +208,6 @@ export default class AdvancedComments implements PoweruserModule {
             // Sprung zum Eltern-Kommentar
             this.syncParentButton(article, parent);
         }
-    }
-
-    // Findet den Container, der den grauen Balken zeichnet. Wir suchen von der Antwort nach oben
-    // und nehmen den ersten Vorfahren mit einem sichtbaren linken Rand.
-    private findBorderHost(article: HTMLElement): HTMLElement | null {
-        let node: HTMLElement | null = article;
-        const section = article.closest('[data-item-section="comments"]');
-
-        while (node !== null && node !== section) {
-            const style = window.getComputedStyle(node);
-            if (parseFloat(style.borderLeftWidth) > 0 && style.borderLeftStyle !== 'none') {
-                return node;
-            }
-            node = node.parentElement;
-        }
-
-        return null;
     }
 
     private syncParentButton(article: HTMLElement, parent: HTMLElement | null) {
