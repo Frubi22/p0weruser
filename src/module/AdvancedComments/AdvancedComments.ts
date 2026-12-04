@@ -13,8 +13,26 @@ const PR0APP_COLORS = [
 ];
 
 const PR0APP_STYLE = `
-${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] article[data-p0w-color="${i + 1}"] { box-shadow: inset 3px 0 0 ${color}; }`).join('\n')}
-[data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] { color: #ee4d2e; }
+[data-item-section="comments"] article[data-p0w-color] {
+    position: relative;
+}
+[data-item-section="comments"] article[data-p0w-color]::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: 1px;
+    pointer-events: none;
+}
+${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] article[data-p0w-color="${i + 1}"]::before { background: ${color}; }`).join('\n')}
+[data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
+    border: 1px solid #ee4d2e;
+    border-radius: 4px;
+    background: rgba(238, 77, 46, .08);
+    padding: 2px 6px;
+}
 [data-item-section="comments"] article[data-p0w-flash] { outline: 2px solid #ee4d2e; outline-offset: -2px; }
 button[data-p0w-up] { background: none; border: 0; color: inherit; cursor: pointer; opacity: .7; padding: 0 6px; font: inherit; }
 button[data-p0w-up]:hover { opacity: 1; }
@@ -171,14 +189,14 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben
+            // Kommentarfarben: Antworten aller Tiefen bekommen einen farbigen Balken.
             if (colorsEnabled && depth > 0) {
                 article.setAttribute('data-p0w-color', String(((depth - 1) % PR0APP_COLORS.length) + 1));
             } else {
                 article.removeAttribute('data-p0w-color');
             }
 
-            // Eigene Kommentare
+            // Eigene Kommentare: Rahmen statt roter Schrift.
             const author = article.querySelector('footer a[href^="/user/"]')?.textContent?.trim().toLowerCase();
             if (author && this.ownNames.has(author)) {
                 article.setAttribute('data-p0w-own', '');
