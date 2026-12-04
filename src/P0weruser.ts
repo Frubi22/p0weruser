@@ -4,15 +4,29 @@ import { PoweruserModule } from './types';
 import Settings from './core/Settings/Settings';
 import { modules } from "./module";
 import styles from "./style.css?inline";
+import { isLegacy, isPr0App, PR0APP_SUPPORTED_MODULES } from "./Platform";
 
-const allModules = Object.values(modules).map((m) => m());
+const createModules = (): PoweruserModule[] => {
+  try {
+    return Object.values(modules).map((m) => m());
+  } catch (e) {
+    console.error("p0weruser: Module konnten nicht erzeugt werden", e);
+    return [];
+  }
+};
+
+const allModules = createModules().filter(
+  (m) => isLegacy || PR0APP_SUPPORTED_MODULES.includes(m.id)
+);
 const loadedModules: PoweruserModule[] = [];
 
 const getActivatedModules = (): PoweruserModule[] => {
   const setting = window.localStorage.getItem("activated_modules");
   if (setting === null) {
     window.localStorage.setItem("activated_modules", "[]");
-    Settings.addHint();
+    if (isLegacy) {
+      Settings.addHint();
+    }
     return [];
   }
   const activeModuleIds: string[] = JSON.parse(setting);
@@ -49,7 +63,7 @@ const addStyles = () => {
 
 const activatedModules = getActivatedModules();
 
-const init = () => {
+const initLegacy = () => {
   Utils.addPrototypes();
   new EventHandler();
   new Settings(allModules, activatedModules);
@@ -71,6 +85,24 @@ const init = () => {
     // TODO: We could keep track about the changes that require a re-load, and check here if it is required
     p.currentView = null;
     p._dispatch(null, true);
+  }
+};
+
+// pr0.app ist eine React-SPA ohne das globale Objekt `p`. Settings-UI, EventHandler und Route-Patching
+// sind dort nicht verfügbar; es werden nur Module geladen, die in PR0APP_SUPPORTED_MODULES stehen.
+const initPr0App = () => {
+  console.info("p0weruser: pr0.app erkannt (experimentell)");
+  addStyles();
+  if (activatedModules.length > 0) {
+    loadModules(activatedModules);
+  }
+};
+
+const init = () => {
+  if (isPr0App) {
+    initPr0App();
+  } else {
+    initLegacy();
   }
 };
 
