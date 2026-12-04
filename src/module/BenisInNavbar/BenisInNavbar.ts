@@ -2,6 +2,9 @@ import { ModuleSetting, PoweruserModule, UserSyncEvent } from '@/types';
 import Settings from "@/core/Settings/Settings";
 import style from './benisInNavbar.less?inline';
 import { loadStyle } from '@/Utils';
+import { isPr0App } from '@/Platform';
+
+const PR0APP_BENIS_ID = "p0weruser-benis";
 
 export default class BenisInNavbar implements PoweruserModule {
     readonly #BENIS_PLACEHOLDER = "-";
@@ -18,6 +21,11 @@ export default class BenisInNavbar implements PoweruserModule {
 
 
     async load() {
+        if (isPr0App) {
+            this.loadPr0App();
+            return;
+        }
+
         if(this.target === null) {
             throw new Error("Could not find target");
         }
@@ -32,6 +40,11 @@ export default class BenisInNavbar implements PoweruserModule {
     }
 
     getSettings(): ModuleSetting[] {
+        // Die Optionen betreffen nur die Navbar der alten Seite.
+        if (isPr0App) {
+            return [];
+        }
+
         return [
             {
                 id: 'legacy_icon',
@@ -87,5 +100,67 @@ export default class BenisInNavbar implements PoweruserModule {
 
           this.addBenis();
         });
+    }
+
+    // ---- pr0.app ----
+
+    // Die Navbar von pr0.app zeigt keinen Benis. Wir hängen "(Benis)" an den Profil-Button und holen den
+    // Wert über GET /api/user/score (Endpunkt wie auf der alten Seite; auf pr0.app nicht verifiziert).
+    private loadPr0App() {
+        let score: string | null = null;
+        let warned = false;
+
+        const render = () => {
+            const button = document.querySelector('button[aria-label$="Profil und Einstellungen"]');
+            let chip = document.getElementById(PR0APP_BENIS_ID);
+
+            if (button === null || score === null) {
+                if (chip !== null) chip.remove();
+                return;
+            }
+            if (chip === null) {
+                chip = document.createElement("span");
+                chip.id = PR0APP_BENIS_ID;
+                chip.style.cssText = "margin-left:6px;font-weight:600;opacity:.9;";
+                button.appendChild(chip);
+            }
+            const text = `(${score})`;
+            if (chip.textContent !== text) {
+                chip.textContent = text;
+            }
+        };
+
+        const refresh = async () => {
+            try {
+                const response = await fetch("/api/user/score", {
+                    credentials: "same-origin",
+                    headers: { Accept: "application/json" },
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const apiResult = await response.json();
+                if (apiResult.score === undefined || apiResult.score === null) {
+                    throw new Error("score not found in api result");
+                }
+                score = String(apiResult.score);
+            } catch (error) {
+                score = null;
+                if (!warned) {
+                    warned = true;
+                    console.warn("p0weruser: Benis konnte auf pr0.app nicht geladen werden", error);
+                }
+            }
+            render();
+        };
+
+        let timer: number | undefined;
+        new MutationObserver(() => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(render, 200);
+        }).observe(document.body, { childList: true, subtree: true });
+
+        refresh();
+        window.setInterval(refresh, 60000);
     }
 }

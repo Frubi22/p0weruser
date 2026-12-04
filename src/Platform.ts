@@ -13,4 +13,7 @@ export const isPr0App = platform === "pr0app";
 export const PR0APP_SUPPORTED_MODULES: string[] = [
   "AnonymousTitle",
   "DownloadButton",
+  "Rep0st",
+  "ImageOCR",
+  "BenisInNavbar",
 ];
