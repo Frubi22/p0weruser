@@ -165,8 +165,7 @@ export default class AdvancedComments implements PoweruserModule {
             let depth = 0;
             let node = article.parentElement;
             while (node !== null && node !== section) {
-                // Der Container heißt nicht BorderCollapsible, hat aber dieselbe Struktur:
-                // ein Wrapper mit einem Kopf und einem Antworten-Container.
+                // Antworten liegen in Containern, deren ID auf "-replies" endet.
                 if (node.id?.endsWith('-replies')) {
                     depth++;
                 }
