@@ -12,6 +12,8 @@ const PR0APP_COLORS = [
     '#bfbc06', '#008fff', '#ff0082', '#ee2e2e', '#f7ea19',
 ];
 
+const PR0APP_STYLE_ID = 'p0w-advancedcomments-style';
+
 const PR0APP_STYLE = `
 [data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
     border: 1px solid #ee4d2e;
@@ -37,7 +39,9 @@ export default class AdvancedComments implements PoweruserModule {
     private ownNameTries = 0;
     private timer: number | undefined;
     private interval: number | undefined;
+    private observer: MutationObserver | null = null;
     private lastArticleCount = -1;
+    private loadedOnPr0App = false;
 
 
     static handleMouseover(pId: string, source: HTMLElement) {
@@ -54,6 +58,16 @@ export default class AdvancedComments implements PoweruserModule {
 
         this.prepareComments();
         loadStyle(style);
+    }
+
+    // Entfernt alles, was das Modul auf pr0.app verändert hat. Auf pr0gramm.com ist ein Entladen
+    // nicht vorgesehen und wird erst beim nächsten Neuladen wirksam.
+    async unload() {
+        if (!isPr0App) {
+            return;
+        }
+
+        this.unloadPr0App();
     }
 
 
@@ -104,18 +118,32 @@ export default class AdvancedComments implements PoweruserModule {
     // ---- pr0.app ----
 
     private loadPr0App() {
-        loadStyle(PR0APP_STYLE);
+        if (this.loadedOnPr0App) {
+            return;
+        }
+        this.loadedOnPr0App = true;
+        this.ownNameTries = 0;
+        this.lastArticleCount = -1;
+
+        if (document.getElementById(PR0APP_STYLE_ID) === null) {
+            const styleElement = document.createElement('style');
+            styleElement.id = PR0APP_STYLE_ID;
+            styleElement.textContent = PR0APP_STYLE;
+            document.head.appendChild(styleElement);
+        }
+
         this.loadOwnNames();
 
         const schedule = () => {
             window.clearTimeout(this.timer);
             this.timer = window.setTimeout(() => this.processPr0App(), 200);
         };
-        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+        this.observer = new MutationObserver(schedule);
+        this.observer.observe(document.body, { childList: true, subtree: true });
 
         // React kann Kommentare beim Postwechsel rendern, ohne dass unser Observer eine verwertbare
         // Änderung sieht. Ein leichter Intervall prüft daher, ob Kommentare vorhanden, aber noch
-        // ungefärbt sind.
+        // ungärbt sind.
         this.interval = window.setInterval(() => {
             const section = document.querySelector('[data-item-section="comments"]');
             if (section === null) {
@@ -131,6 +159,30 @@ export default class AdvancedComments implements PoweruserModule {
         }, 500);
 
         this.processPr0App();
+    }
+
+    private unloadPr0App() {
+        this.loadedOnPr0App = false;
+
+        this.observer?.disconnect();
+        this.observer = null;
+        window.clearTimeout(this.timer);
+        window.clearInterval(this.interval);
+        this.timer = undefined;
+        this.interval = undefined;
+
+        document.getElementById(PR0APP_STYLE_ID)?.remove();
+
+        document.querySelectorAll<HTMLElement>('[data-p0w-color]').forEach((element) => {
+            element.style.removeProperty('--p0w-comment-color');
+            element.removeAttribute('data-p0w-color');
+        });
+        document.querySelectorAll('[data-p0w-own]').forEach((element) => element.removeAttribute('data-p0w-own'));
+        document.querySelectorAll('[data-p0w-flash]').forEach((element) => element.removeAttribute('data-p0w-flash'));
+        document.querySelectorAll('button[data-p0w-up]').forEach((element) => element.remove());
+
+        this.ownNames = new Set<string>();
+        this.lastArticleCount = -1;
     }
 
     private async loadOwnNames() {
@@ -163,12 +215,21 @@ export default class AdvancedComments implements PoweruserModule {
             console.debug('p0weruser: Benutzername konnte nicht geladen werden', error);
         }
 
+        // Wurde das Modul inzwischen entladen, darf nichts mehr gesetzt werden.
+        if (!this.loadedOnPr0App) {
+            return;
+        }
+
         this.ownNames = names;
         console.debug('p0weruser: AdvancedComments eigene Namen:', Array.from(names));
         this.processPr0App();
     }
 
     private processPr0App() {
+        if (!this.loadedOnPr0App) {
+            return;
+        }
+
         const section = document.querySelector('[data-item-section="comments"]');
         if (section === null) {
             return;

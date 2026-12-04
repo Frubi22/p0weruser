@@ -32,6 +32,8 @@ type ExtraSetting = { key: string; title: string; description: string };
 export default class Pr0AppSettings {
   private readonly modules: PoweruserModule[];
   private activeIds: string[];
+  // Module, deren Effekte aktuell auf der Seite laufen. Verhindert doppeltes Laden.
+  private readonly running = new Set<string>();
   private originalActiveClassName: string | null = null;
   private readonly collapsed = new Set<string>();
 
@@ -46,6 +48,7 @@ export default class Pr0AppSettings {
     });
 
     this.activeIds = this.readActiveIds();
+    activated.forEach((module) => this.running.add(module.id));
     this.injectStyle();
     this.injectSettingsNavigation();
 
@@ -282,7 +285,7 @@ export default class Pr0AppSettings {
       module.name,
       stripTags(module.description),
       active,
-      (checked) => this.setModuleActive(module, checked)
+      (checked) => void this.setModuleActive(module, checked)
     );
 
     if (extras.length > 0) {
@@ -320,15 +323,27 @@ export default class Pr0AppSettings {
     return box;
   }
 
-  private setModuleActive(module: PoweruserModule, active: boolean) {
+  // Aktivieren lädt das Modul sofort. Deaktivieren ruft unload() auf, sofern das Modul es anbietet;
+  // andernfalls bleibt das Modul bis zum nächsten vollständigen Neuladen aktiv.
+  private async setModuleActive(module: PoweruserModule, active: boolean) {
     const next = active
       ? Array.from(new Set([...this.activeIds, module.id]))
       : this.activeIds.filter((id) => id !== module.id);
 
     this.writeActiveIds(next);
 
-    if (active) {
-      void module.load();
+    try {
+      if (active) {
+        if (!this.running.has(module.id)) {
+          await module.load();
+          this.running.add(module.id);
+        }
+      } else if (typeof module.unload === "function") {
+        await module.unload();
+        this.running.delete(module.id);
+      }
+    } catch (error) {
+      console.error(`p0weruser: Modul ${module.id} konnte nicht umgeschaltet werden`, error);
     }
 
     this.openSettingsPanel();
