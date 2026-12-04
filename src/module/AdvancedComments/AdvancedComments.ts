@@ -176,13 +176,14 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben: Die Variable --x1j4dyey wird auf einem übergeordneten Element gesetzt,
-            // nicht auf dem Button selbst. Wir setzen sie daher auf den nächsten Antworten-Container.
+            // Kommentarfarben: Der klickbare graue Balken ist der Einklapp-Button.
+            // Seine Hintergrundfarbe wird direkt gesetzt; die Variable steuert nur den Standardwert.
             if (colorsEnabled && depth > 0) {
                 const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
                 const replies = article.closest('[id$="-replies"]');
-                if (replies !== null && replies !== undefined) {
-                    replies.style.setProperty('--x1j4dyey', color);
+                const collapseButton = replies?.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
+                if (collapseButton !== null && collapseButton !== undefined) {
+                    collapseButton.style.backgroundColor = color;
                 }
             }
 
