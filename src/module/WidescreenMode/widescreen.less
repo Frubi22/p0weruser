@@ -91,10 +91,13 @@ html.p0w-widescreen {
     object-fit: contain !important;
   }
 
-  // Pfeile liegen über Bild und Video-Player und bleiben klickbar.
+  // Pfeile liegen über Bild und Video-Overlay (dort z-index 2000).
+  // clip-path begrenzt Klick- und Hover-Fläche auf einen Streifen in der Mitte,
+  // damit die Player-Steuerung am Rand bedienbar bleibt.
   [data-item-section="media"] a[title="Nächster Hochlad"],
   [data-item-section="media"] a[title="Vorheriger Hochlad"] {
-    z-index: 1000 !important;
+    z-index: 2100 !important;
     pointer-events: auto !important;
+    clip-path: inset(calc(50% - 64px) 0 calc(50% - 64px) 0) !important;
   }
 }
