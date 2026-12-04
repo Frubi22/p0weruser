@@ -25,7 +25,12 @@ export default defineConfig(({ mode }) => ({
           "pr0.app",
         ],
         "run-at": "document-end",
-        require: ["https://code.jquery.com/ui/1.13.1/jquery-ui.min.js"],
+        // jQuery UI braucht ein globales jQuery. pr0gramm.com bringt es selbst mit, pr0.app (React) nicht.
+        // Daher wird jQuery vor jQuery UI eingebunden.
+        require: [
+          "https://code.jquery.com/jquery-3.7.1.min.js",
+          "https://code.jquery.com/ui/1.13.1/jquery-ui.min.js",
+        ],
         resource: {
           customCSS:
             "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css",

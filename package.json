@@ -1,6 +1,6 @@
 {
     "name": "p0weruser",
-    "description": "A modularized userScript for pr0gramm.com - Developed by FlorianMaak, Modified by Scarwolf",
+    "description": "A modularized userScript for pr0gramm.com and pr0.app - Developed by FlorianMaak, Modified by Scarwolf",
     "homepage": "https://github.com/Scarwolf/p0weruser",
     "author": {
         "name": "Florian Maak",
@@ -9,9 +9,10 @@
     "keywords": [
         "UserScript",
         "TamperMonkey",
-        "pr0gramm"
+        "pr0gramm",
+        "pr0.app"
     ],
-    "version": "2.10.5",
+    "version": "3.0.0",
     "license": "GPL-3.0",
     "dependencies": {
         "chart.js": "^2.9.4",
@@ -34,12 +35,12 @@
         "url": "https://github.com/Scarwolf/p0weruser/issues",
         "email": "github@scarwolf.com"
     },
-    "engines": {
-        "node": ">=8.0.0"
-    },
     "repository": {
         "type": "git",
         "url": "git+https://github.com/Scarwolf/p0weruser"
+    },
+    "engines": {
+        "node": ">=8.0.0"
     },
     "scripts": {
         "dev": "vite",
