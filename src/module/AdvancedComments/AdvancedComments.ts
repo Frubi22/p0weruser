@@ -36,6 +36,7 @@ export default class AdvancedComments implements PoweruserModule {
     private ownNames = new Set<string>();
     private ownNameTries = 0;
     private timer: number | undefined;
+    private startupTries = 0;
 
 
     static handleMouseover(pId: string, source: HTMLElement) {
@@ -112,7 +113,19 @@ export default class AdvancedComments implements PoweruserModule {
             this.timer = window.setTimeout(() => this.processPr0App(), 200);
         };
         new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
-        schedule();
+
+        // Beim ersten Laden können die Kommentare bereits gerendert sein, ohne dass danach eine
+        // Mutation ausgelöst wird. Deshalb wird der erste Durchlauf mehrfach wiederholt.
+        this.startupRetry();
+    }
+
+    private startupRetry() {
+        this.startupTries++;
+        this.processPr0App();
+
+        if (this.startupTries < 20) {
+            window.setTimeout(() => this.startupRetry(), 250);
+        }
     }
 
     private async loadOwnNames() {
