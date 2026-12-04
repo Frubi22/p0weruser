@@ -3,6 +3,11 @@ import Settings from "@/core/Settings/Settings";
 import style from "./widescreen.less?inline";
 import { loadStyle } from "@/Utils";
 import { isPr0App } from "@/Platform";
+import {
+  getItemIdFromLocation,
+  LOCATION_CHANGE_EVENT,
+  startLocationWatcher,
+} from "@/pr0app/Router";
 
 const PR0APP_WIDESCREEN_CLASS = "p0w-widescreen";
 
@@ -12,6 +17,9 @@ export default class WidescreenMode implements PoweruserModule {
   readonly description = "Nutze die volle Breite deines Bildschirms.";
 
   private enabled = Settings.get("WidescreenMode.settings.enabled", false) as boolean;
+
+  private wheelHandler: ((e: WheelEvent) => void) | null = null;
+  private lastWheel = 0;
 
   async load() {
     if (isPr0App) {
@@ -35,13 +43,76 @@ export default class WidescreenMode implements PoweruserModule {
 
   // ---- pr0.app ----
 
-  // Einfacher Breitbild-Modus: Der Feed und der Medienbereich werden breiter,
-  // die Kommentare bleiben in einer lesbaren Spalte. Es werden keine DOM-Strukturen umgebaut.
+  // Volllayout: Medienbereich nutzt den verfügbaren Platz, Kommentare stehen links und
+  // scrollen unabhängig. Mausrad auf dem Medium navigiert zum vorherigen/nächsten Post.
   private loadPr0App() {
     if (this.enabled) {
       this.enable();
     }
     loadStyle(style);
+
+    startLocationWatcher();
+    window.addEventListener(LOCATION_CHANGE_EVENT, () => this.attachWheelHandler());
+
+    // Nach dem ersten Rendern und bei DOM-Änderungen erneut versuchen.
+    const observer = new MutationObserver(() => this.attachWheelHandler());
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    this.attachWheelHandler();
+  }
+
+  // Hängt den Wheel-Handler an den Medienbereich der aktuellen Detailseite.
+  // Alte Handler werden entfernt, damit es nicht doppelt feuert.
+  private attachWheelHandler() {
+    if (this.wheelHandler !== null) {
+      document.removeEventListener("wheel", this.wheelHandler, { capture: true });
+      this.wheelHandler = null;
+    }
+
+    if (!this.enabled) {
+      return;
+    }
+
+    const id = getItemIdFromLocation();
+    if (id === null) {
+      return;
+    }
+
+    const media = document.querySelector('div[data-item-section="media"]');
+    if (media === null) {
+      return;
+    }
+
+    const handler = (e: WheelEvent) => {
+      // Nur reagieren, wenn das Wheel-Event im Medienbereich passiert.
+      const target = e.target as Element | null;
+      if (target === null || !media.contains(target)) {
+        return;
+      }
+
+      const now = Date.now();
+      if (now - this.lastWheel < 400) {
+        e.preventDefault();
+        return;
+      }
+      this.lastWheel = now;
+
+      const next =
+        e.deltaY > 0
+          ? document.querySelector<HTMLAnchorElement>('a[title="Nächster Hochlad"]')
+          : document.querySelector<HTMLAnchorElement>('a[title="Vorheriger Hochlad"]');
+
+      if (next !== null) {
+        e.preventDefault();
+        next.click();
+      }
+    };
+
+    document.addEventListener("wheel", handler, {
+      capture: true,
+      passive: false,
+    });
+    this.wheelHandler = handler;
   }
 
   getSettings() {
