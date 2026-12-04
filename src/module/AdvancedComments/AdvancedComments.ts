@@ -179,9 +179,8 @@ export default class AdvancedComments implements PoweruserModule {
             // Kommentarfarben: Den vorhandenen grauen Balken direkt einfärben.
             if (colorsEnabled && depth > 0) {
                 const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
-                const replies = article.closest('[id$="-replies"]');
-                const borderHost = replies?.querySelector<HTMLElement>(':scope > div:first-child > div:first-child');
-                if (borderHost !== null && borderHost !== undefined) {
+                const borderHost = this.findBorderHost(article);
+                if (borderHost !== null) {
                     borderHost.style.borderLeft = `3px solid ${color}`;
                     borderHost.style.borderLeftColor = color;
                 }
@@ -198,6 +197,23 @@ export default class AdvancedComments implements PoweruserModule {
             // Sprung zum Eltern-Kommentar
             this.syncParentButton(article, parent);
         }
+    }
+
+    // Findet den Container, der den grauen Balken zeichnet. Wir suchen von der Antwort nach oben
+    // und nehmen den ersten Vorfahren mit einem sichtbaren linken Rand.
+    private findBorderHost(article: HTMLElement): HTMLElement | null {
+        let node: HTMLElement | null = article;
+        const section = article.closest('[data-item-section="comments"]');
+
+        while (node !== null && node !== section) {
+            const style = window.getComputedStyle(node);
+            if (parseFloat(style.borderLeftWidth) > 0 && style.borderLeftStyle !== 'none') {
+                return node;
+            }
+            node = node.parentElement;
+        }
+
+        return null;
     }
 
     private syncParentButton(article: HTMLElement, parent: HTMLElement | null) {
