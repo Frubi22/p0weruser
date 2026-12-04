@@ -13,8 +13,10 @@ import {
 const PR0APP_REP0ST_BUTTON = "p0weruser-rep0st-button";
 const PR0APP_REP0ST_PANEL = "p0weruser-rep0st-panel";
 
-const COPY_ICON_PATH =
-  '<path d="M16 1H6a2 2 0 0 0-2 2v12h2V3h10V1Zm3 4H10a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16h-9V7h9v14Z" fill="currentColor"></path>';
+// Wiederholungs-/Repost-Icon: zwei Pfeile im Kreis, damit die Funktion sofort erkennbar ist.
+const REPOST_ICON_PATH =
+  '<path d="M17 1l4 4-4 4V6H8a3 3 0 0 0-3 3v2H3V9a5 5 0 0 1 5-5h9V1Z" fill="currentColor"></path>' +
+  '<path d="M7 23l-4-4 4-4v3h9a3 3 0 0 0 3-3v-2h2v2a5 5 0 0 1-5 5H7v3Z" fill="currentColor"></path>';
 
 export default class Rep0st implements PoweruserModule {
   closeBtn = {};
@@ -199,7 +201,7 @@ export default class Rep0st implements PoweruserModule {
   }
 
   // Der Button ist ein Klon des "Hochlad melden"-Buttons (gleiche Klassen, Größe und Abstände),
-  // nur mit eigenem Icon, Titel und Klick-Handler. Er liegt direkt davor.
+  // erhält aber ein eindeutiges Repost-Icon.
   private syncMetaButton(eligible: boolean) {
     const reportButton = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Hochlad melden"], button[title="Hochlad melden"]'
@@ -224,7 +226,7 @@ export default class Rep0st implements PoweruserModule {
       const svg = button.querySelector("svg");
       if (svg !== null) {
         svg.removeAttribute("id");
-        svg.innerHTML = COPY_ICON_PATH;
+        svg.innerHTML = REPOST_ICON_PATH;
       }
 
       button.addEventListener("click", () => this.checkPr0AppImage());

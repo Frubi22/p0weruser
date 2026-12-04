@@ -376,6 +376,8 @@ export default class Pr0AppSettings {
   }
 
   // Baut den Toggle mit denselben Klassen wie die nativen pr0.app-Einstellungen.
+  // Wichtig: checked wird sowohl als Property als auch als Attribut gesetzt, weil das
+  // native CSS den Zustand über das Attribut bzw. :checked auswertet.
   private buildToggle(
     title: string,
     description: string,
@@ -398,7 +400,24 @@ export default class Pr0AppSettings {
     input.className = NATIVE_INPUT;
     input.type = "checkbox";
     input.checked = checked;
-    input.addEventListener("change", () => onChange(input.checked));
+    input.defaultChecked = checked;
+    if (checked) {
+      input.setAttribute("checked", "");
+    } else {
+      input.removeAttribute("checked");
+    }
+    input.setAttribute("aria-checked", String(checked));
+
+    input.addEventListener("change", () => {
+      const value = input.checked;
+      if (value) {
+        input.setAttribute("checked", "");
+      } else {
+        input.removeAttribute("checked");
+      }
+      input.setAttribute("aria-checked", String(value));
+      onChange(value);
+    });
 
     const track = document.createElement("span");
     track.className = NATIVE_TRACK;
