@@ -11,17 +11,10 @@ const NATIVE_LABEL =
 const NATIVE_SWITCH_OUTER = "x3nfvp2 x6s0dn4 x87ps6o";
 const NATIVE_SWITCH_INNER = "x1n2onr6 x1rg5ohu xcnyci5 x871ebj";
 const NATIVE_INPUT = "x10l6tqk x1i1rx1s xjm9jq1 xg01cxk x47corl";
-
-// Gemeinsame Track-Klassen
 const NATIVE_TRACK_BASE =
   "x10l6tqk x10a8y8t x1y7jlrs x1sfur2x x1hmns74 x1cpjm7i xkxjkwq x5v36z6 x1ude1a9 x1gfq5ps x9msap3 x1j7mt0p x1p0n3jd";
-
-// Zustandsklassen aus den nativen Toggles:
-// aktiv: x1pdaqjj xw9jt1u
-// inaktiv: xkci8vo x6efe8m
 const NATIVE_TRACK_ON = "x1pdaqjj xw9jt1u";
 const NATIVE_TRACK_OFF = "xkci8vo x6efe8m";
-
 const NATIVE_TITLE = "xdpxx8g";
 const NATIVE_DESCRIPTION = "x12avvyz x1fj9vlw xdpxx8g xylre3w x1npkx4u";
 
@@ -77,7 +70,11 @@ export default class Pr0AppSettings {
     if (typeof module.getSettings !== "function") {
       return [];
     }
-    if (module.id !== "AnonymousTitle" && module.id !== "DefaultFilter") {
+    if (
+      module.id !== "AnonymousTitle" &&
+      module.id !== "DefaultFilter" &&
+      module.id !== "SelfmadeMod"
+    ) {
       return [];
     }
 
@@ -384,8 +381,6 @@ export default class Pr0AppSettings {
     this.syncNavigationState();
   }
 
-  // Der visuelle Zustand wird über die nativen Track-Klassen gesteuert:
-  // aktiv = x1pdaqjj xw9jt1u, inaktiv = xkci8vo x6efe8m.
   private buildToggle(
     title: string,
     description: string,

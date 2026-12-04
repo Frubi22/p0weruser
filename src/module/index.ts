@@ -10,6 +10,7 @@ import ImageOCR from "./ImageOCR/ImageOCR";
 import NotificationCenter from "./NotificationCenter/NotificationCenter";
 import Rep0st from "./Rep0st/Rep0st";
 import RepostMarker from "./RepostMarker/RepostMarker";
+import SelfmadeMod from "./SelfmadeMod/SelfmadeMod";
 import StatisticsLinkInNavbar from "./StatisticsInNavbar/StatisticsLinkInNavbar";
 import StyleCustomization from "./StyleCustomization/StyleCustomization";
 import ViewedPostsMarker from "./ViewedPostsMarker/ViewedPostsMarker";
@@ -27,6 +28,7 @@ export const modules: Record<PoweruserModuleId, () => PoweruserModule> = {
     'ImageOCR': () => new ImageOCR(),
     'Rep0st': () => new Rep0st(),
     'RepostMarker': () => new RepostMarker(),
+    'SelfmadeMod': () => new SelfmadeMod(),
     'StatisticsLinkInNavbar': () => new StatisticsLinkInNavbar(),
     'ViewedPostsMarker': () => new ViewedPostsMarker(),
     'NotificationCenter': () => new NotificationCenter(),
