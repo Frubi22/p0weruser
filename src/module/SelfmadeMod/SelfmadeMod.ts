@@ -13,6 +13,7 @@ const BADGE_ID = 'p0w-selfmademod-badge';
 const ORIGINAL_ATTRIBUTE = 'data-p0w-original';
 const BLOCKED_ATTRIBUTE = 'data-p0w-blocked';
 const COLLAPSED_ATTRIBUTE = 'data-p0w-collapsed';
+const TAG_SIGN_ATTRIBUTE = 'data-p0w-tag-sign';
 
 const PR0APP_STYLE = `
 #${BADGE_ID}{
@@ -31,23 +32,48 @@ const PR0APP_STYLE = `
 [data-item-section="comments"] [${BLOCKED_ATTRIBUTE}="true"]:hover {
   opacity: 1;
 }
+[data-item-section="comments"] [${COLLAPSED_ATTRIBUTE}="true"] {
+  cursor: pointer;
+}
+.p0w-selfmade-tag-sign {
+  margin-left: 4px;
+  cursor: pointer;
+  opacity: .65;
+  font-weight: 600;
+}
+.p0w-selfmade-tag-sign:hover {
+  opacity: 1;
+}
+.p0w-selfmade-tag-sign[data-blocked="true"] {
+  color: #ee4d2e;
+  opacity: 1;
+}
 `;
+
+// Ränge werden auf pr0.app über die Farbe des Punkts nach dem Nutzernamen erkannt.
+// Gleichfarbige Ränge lassen sich technisch nicht voneinander unterscheiden.
+const RANK_COLORS: Record<string, string> = {
+  'Neuschwuchtel': '#e108e9',
+  'Mittelaltschwuchtel': '#addc8d',
+  'Altschwuchtel': '#008fff',
+  'Schwuchtel': '#ffffff',
+  'Edler Spender': '#addc8d',
+  'Lebende Legende': '#1cb992',
+  'Wichtler': '#d23c22',
+  'System-Bot': '#ffc166',
+  'Moderator': '#008fff',
+  'Fliesentischbesitzer': '#6c432b',
+};
 
 const num = (key: string): number => {
   const value = Number(Settings.get(key));
   return Number.isFinite(value) ? value : 0;
 };
 
-const words = (key: string): string[] =>
+const list = (key: string): string[] =>
   String(Settings.get(key) ?? '')
     .split(',')
-    .map((word) => word.trim().toLowerCase())
-    .filter(Boolean);
-
-const colors = (key: string): string[] =>
-  String(Settings.get(key) ?? '')
-    .split(',')
-    .map((color) => color.trim().toLowerCase())
+    .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
 
 const rgbToHex = (value: string): string => {
@@ -60,11 +86,17 @@ const rgbToHex = (value: string): string => {
   return `#${hex(match[1])}${hex(match[2])}${hex(match[3])}`;
 };
 
+const rankColors = (key: string): string[] =>
+  list(key)
+    .map((rank) => RANK_COLORS[rank.charAt(0).toUpperCase() + rank.slice(1)])
+    .filter((color): color is string => typeof color === 'string')
+    .map((color) => color.toLowerCase());
+
 export default class SelfmadeMod implements PoweruserModule {
   readonly id = 'SelfmadeMod';
   readonly name = 'selfmade m0d';
   readonly description =
-    'Markiert Beiträge nach Benis und Rang-Farbe, blockiert Kommentare nach Benis, Rang-Farbe und Blacklist und kürzt lange Kommentare.';
+    'Markiert Beiträge nach Benis, Rang und Tag, blockiert Kommentare nach Benis, Rang und Blacklist und kürzt lange Kommentare.';
 
   private active = false;
   private watcherRegistered = false;
@@ -93,6 +125,7 @@ export default class SelfmadeMod implements PoweruserModule {
     this.observer.observe(document.body, { childList: true, subtree: true });
 
     this.ensureStyle();
+    this.process();
     this.schedule();
   }
 
@@ -116,7 +149,6 @@ export default class SelfmadeMod implements PoweruserModule {
     document.getElementById(BADGE_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
 
-    // Stellt alle veränderten Kommentare wieder her.
     document
       .querySelectorAll<HTMLElement>(`[${ORIGINAL_ATTRIBUTE}]`)
       .forEach((element) => {
@@ -128,6 +160,10 @@ export default class SelfmadeMod implements PoweruserModule {
         element.removeAttribute(BLOCKED_ATTRIBUTE);
         element.removeAttribute(COLLAPSED_ATTRIBUTE);
       });
+
+    document
+      .querySelectorAll<HTMLElement>(`[${TAG_SIGN_ATTRIBUTE}]`)
+      .forEach((element) => element.remove());
   }
 
   getSettings(): ModuleSetting[] {
@@ -145,9 +181,15 @@ export default class SelfmadeMod implements PoweruserModule {
         type: 'text',
       },
       {
-        id: 'blocked_rank_colors',
-        title: 'Rang-Farben blockieren',
-        description: 'Hex-Farben des Rang-Punkts, kommasepariert, z. B. #22c55e.',
+        id: 'blocked_ranks',
+        title: 'Ränge blockieren',
+        description: 'Rangnamen, kommasepariert. Achtung: Gleichfarbige Ränge werden gemeinsam erkannt.',
+        type: 'text',
+      },
+      {
+        id: 'blocked_tags',
+        title: 'Blockierte Tags',
+        description: 'Wird über die ø-Markierung an den Tags verwaltet.',
         type: 'text',
       },
       {
@@ -157,9 +199,9 @@ export default class SelfmadeMod implements PoweruserModule {
         type: 'text',
       },
       {
-        id: 'comment_blocked_rank_colors',
-        title: 'Kommentar-Rang-Farben blockieren',
-        description: 'Hex-Farben des Rang-Punkts, kommasepariert.',
+        id: 'comment_blocked_ranks',
+        title: 'Kommentar-Ränge blockieren',
+        description: 'Rangnamen, kommasepariert. Achtung: Gleichfarbige Ränge werden gemeinsam erkannt.',
         type: 'text',
       },
       {
@@ -199,6 +241,7 @@ export default class SelfmadeMod implements PoweruserModule {
     this.ensureStyle();
     this.processPost();
     this.processComments();
+    this.processTags();
   }
 
   private processPost() {
@@ -214,7 +257,8 @@ export default class SelfmadeMod implements PoweruserModule {
     const reasons: string[] = [];
     const minBenis = num('SelfmadeMod.settings.min_benis');
     const minAverage = num('SelfmadeMod.settings.min_average_benis');
-    const blockedColors = colors('SelfmadeMod.settings.blocked_rank_colors');
+    const blockedRanks = rankColors('SelfmadeMod.settings.blocked_ranks');
+    const blockedTags = list('SelfmadeMod.settings.blocked_tags');
 
     const totalBenis = this.getTotalBenis();
     if (minBenis > 0 && totalBenis !== null && totalBenis < minBenis) {
@@ -227,8 +271,15 @@ export default class SelfmadeMod implements PoweruserModule {
     }
 
     const userLink = meta.querySelector<HTMLAnchorElement>('a[href^="/user/"]');
-    if (userLink !== null && this.hasBlockedRankColor(userLink, blockedColors)) {
-      reasons.push('Rang-Farbe blockiert');
+    if (userLink !== null && this.hasBlockedRankColor(userLink, blockedRanks)) {
+      reasons.push('Rang blockiert');
+    }
+
+    const tags = Array.from(meta.querySelectorAll<HTMLAnchorElement>('a[href^="/top/"]'))
+      .map((tag) => (tag.textContent ?? '').trim().toLowerCase());
+    const blockedTag = tags.find((tag) => blockedTags.includes(tag));
+    if (blockedTag !== undefined) {
+      reasons.push(`Tag blockiert: ${blockedTag}`);
     }
 
     if (reasons.length === 0) {
@@ -294,8 +345,8 @@ export default class SelfmadeMod implements PoweruserModule {
     }
 
     const minBenis = num('SelfmadeMod.settings.comment_min_benis');
-    const blockedColors = colors('SelfmadeMod.settings.comment_blocked_rank_colors');
-    const blacklist = words('SelfmadeMod.settings.comment_blacklist');
+    const blockedRanks = rankColors('SelfmadeMod.settings.comment_blocked_ranks');
+    const blacklist = list('SelfmadeMod.settings.comment_blacklist');
     const collapseAfter = num('SelfmadeMod.settings.collapse_after_chars');
 
     for (const article of Array.from(section.querySelectorAll<HTMLElement>('article'))) {
@@ -306,71 +357,138 @@ export default class SelfmadeMod implements PoweruserModule {
         continue;
       }
 
-      // Bereits veränderte Kommentare nicht erneut verarbeiten.
-      if (message.hasAttribute(ORIGINAL_ATTRIBUTE)) {
-        continue;
-      }
+      if (!message.hasAttribute(ORIGINAL_ATTRIBUTE)) {
+        const footer = article.querySelector('footer');
+        if (footer === null) {
+          continue;
+        }
 
-      const footer = article.querySelector('footer');
-      if (footer === null) {
-        continue;
-      }
+        const reasons: string[] = [];
 
-      const reasons: string[] = [];
-
-      const benisButton = Array.from(footer.querySelectorAll<HTMLButtonElement>('button')).find(
-        (button) => /^\d+\s*Benis$/i.test((button.textContent ?? '').trim())
-      );
-      const benis = benisButton === undefined ? null : Number((benisButton.textContent ?? '').replace(/\D/g, ''));
-
-      if (minBenis > 0 && benis !== null && benis < minBenis) {
-        reasons.push(`Benis zu niedrig (${benis})`);
-      }
-
-      const authorLink = footer.querySelector<HTMLAnchorElement>('a[href^="/user/"]');
-      if (
-        authorLink !== null &&
-        this.hasBlockedRankColor(authorLink, blockedColors)
-      ) {
-        reasons.push('Rang-Farbe blockiert');
-      }
-
-      const text = (message.textContent ?? '').trim();
-      const lowerText = text.toLowerCase();
-      if (blacklist.some((word) => lowerText.includes(word))) {
-        reasons.push('Blacklist');
-      }
-
-      if (reasons.length > 0) {
-        this.replaceMessage(message, `[Blockiert] ${reasons.join(' · ')}`, BLOCKED_ATTRIBUTE);
-        continue;
-      }
-
-      if (collapseAfter > 0 && text.length > collapseAfter) {
-        this.replaceMessage(
-          message,
-          `${text.slice(0, collapseAfter)}…\n[Kommentar zu lang, klicken zum Anzeigen]`,
-          COLLAPSED_ATTRIBUTE
+        const benisButton = Array.from(footer.querySelectorAll<HTMLButtonElement>('button')).find(
+          (button) => /^\d+\s*Benis$/i.test((button.textContent ?? '').trim())
         );
+        const benis = benisButton === undefined
+          ? null
+          : Number((benisButton.textContent ?? '').replace(/\D/g, ''));
+
+        if (minBenis > 0 && benis !== null && benis < minBenis) {
+          reasons.push(`Benis zu niedrig (${benis})`);
+        }
+
+        const authorLink = footer.querySelector<HTMLAnchorElement>('a[href^="/user/"]');
+        if (authorLink !== null && this.hasBlockedRankColor(authorLink, blockedRanks)) {
+          reasons.push('Rang blockiert');
+        }
+
+        const text = (message.textContent ?? '').trim();
+        const lowerText = text.toLowerCase();
+        if (blacklist.some((word) => lowerText.includes(word))) {
+          reasons.push('Blacklist');
+        }
+
+        if (reasons.length > 0) {
+          message.setAttribute(ORIGINAL_ATTRIBUTE, message.innerHTML);
+          this.showBlockedMessage(message, `[Blockiert] ${reasons.join(' · ')}`);
+          continue;
+        }
+
+        if (collapseAfter > 0 && text.length > collapseAfter) {
+          message.setAttribute(ORIGINAL_ATTRIBUTE, message.innerHTML);
+          this.showCollapsedMessage(message, text, collapseAfter);
+        }
       }
     }
   }
 
-  private replaceMessage(message: HTMLElement, replacement: string, stateAttribute: string) {
-    const original = message.innerHTML;
-    message.setAttribute(ORIGINAL_ATTRIBUTE, original);
-    message.setAttribute(stateAttribute, 'true');
+  // Blockierte Kommentare lassen sich per Klick aus- und wieder einklappen.
+  private showBlockedMessage(message: HTMLElement, replacement: string) {
+    message.setAttribute(BLOCKED_ATTRIBUTE, 'true');
     message.textContent = replacement;
 
-    message.addEventListener('click', () => {
-      const stored = message.getAttribute(ORIGINAL_ATTRIBUTE);
-      if (stored === null) {
+    message.onclick = () => {
+      const original = message.getAttribute(ORIGINAL_ATTRIBUTE);
+      if (original === null) {
         return;
       }
 
-      message.innerHTML = stored;
-      message.removeAttribute(ORIGINAL_ATTRIBUTE);
-      message.removeAttribute(stateAttribute);
-    }, { once: true });
+      if (message.getAttribute(BLOCKED_ATTRIBUTE) === 'true') {
+        message.innerHTML = original;
+        message.removeAttribute(BLOCKED_ATTRIBUTE);
+      } else {
+        message.textContent = replacement;
+        message.setAttribute(BLOCKED_ATTRIBUTE, 'true');
+      }
+    };
+  }
+
+  // Gekürzte Kommentare lassen sich per Klick aus- und wieder einklappen.
+  private showCollapsedMessage(message: HTMLElement, originalText: string, limit: number) {
+    message.setAttribute(COLLAPSED_ATTRIBUTE, 'true');
+    message.textContent = `${originalText.slice(0, limit)}…\n[Kommentar zu lang, klicken zum Anzeigen]`;
+
+    message.onclick = () => {
+      const original = message.getAttribute(ORIGINAL_ATTRIBUTE);
+      if (original === null) {
+        return;
+      }
+
+      if (message.getAttribute(COLLAPSED_ATTRIBUTE) === 'true') {
+        message.innerHTML = original;
+        message.removeAttribute(COLLAPSED_ATTRIBUTE);
+      } else {
+        message.textContent = `${originalText.slice(0, limit)}…\n[Kommentar zu lang, klicken zum Anzeigen]`;
+        message.setAttribute(COLLAPSED_ATTRIBUTE, 'true');
+      }
+    };
+  }
+
+  // Fügt den ø-Markierungen der Tags hinzu. Ein Klick blockiert bzw. entblockt einen Tag;
+// blockierte Tags markieren den Beitrag, navigieren ihn aber nicht automatisch weg.
+  private processTags() {
+    const meta = document.querySelector<HTMLElement>('[data-item-section="meta"]');
+    if (meta === null) {
+      return;
+    }
+
+    const blockedTags = list('SelfmadeMod.settings.blocked_tags');
+    const tags = meta.querySelectorAll<HTMLAnchorElement>('a[href^="/top/"]');
+
+    for (const tag of Array.from(tags)) {
+      const name = (tag.textContent ?? '').trim();
+      if (!name) {
+        continue;
+      }
+
+      let sign = tag.parentElement?.querySelector<HTMLElement>(
+        `[${TAG_SIGN_ATTRIBUTE}="true"]`
+      ) ?? null;
+
+      if (sign === null) {
+        sign = document.createElement('span');
+        sign.className = 'p0w-selfmade-tag-sign';
+        sign.textContent = 'ø';
+        sign.setAttribute(TAG_SIGN_ATTRIBUTE, 'true');
+        sign.title = 'Tag blockieren / entblocken';
+
+        sign.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+
+          const tagName = (tag.textContent ?? '').trim();
+          const current = list('SelfmadeMod.settings.blocked_tags');
+          const next = current.includes(tagName.toLowerCase())
+            ? current.filter((value) => value !== tagName.toLowerCase())
+            : [...current, tagName.toLowerCase()];
+
+          Settings.set('SelfmadeMod.settings.blocked_tags', next.join(', '));
+          this.process();
+        });
+
+        tag.parentElement?.appendChild(sign);
+      }
+
+      sign.setAttribute('data-blocked', String(blockedTags.includes(name.toLowerCase())));
+    }
   }
 }
