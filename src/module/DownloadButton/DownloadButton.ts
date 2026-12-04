@@ -177,7 +177,7 @@ export default class DownloadButton implements PoweruserModule {
         return [
             {
                 id: 'download_button',
-                title: 'Download-Button',
+                title: 'Download-Button anzeigen',
                 description: 'Lade deinen Lieblingspost herunter!',
                 type: "checkbox"
             }
