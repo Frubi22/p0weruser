@@ -8,13 +8,10 @@ const STYLE = `
 #p0w-settings-panel{display:block;color:inherit;font:inherit}
 #p0w-settings-panel h2{margin:0 0 8px;font-size:22px;font-weight:700}
 #p0w-settings-panel .p0w-note{margin:0 0 28px;color:rgba(255,255,255,.6);font-size:13px}
-#p0w-settings-panel .p0w-module{margin:0 0 28px}
-#p0w-settings-panel .p0w-module-header{display:flex;align-items:flex-start;gap:16px;padding:16px 0;border-top:1px solid rgba(255,255,255,.08)}
-#p0w-settings-panel .p0w-module-text{flex:1}
-#p0w-settings-panel .p0w-module-title{display:block;font-size:16px;font-weight:600}
-#p0w-settings-panel .p0w-module-description{display:block;margin-top:3px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
-#p0w-settings-panel .p0w-setting{display:flex;align-items:flex-start;gap:16px;padding:16px 0;border-top:1px solid rgba(255,255,255,.08)}
-#p0w-settings-panel .p0w-setting:last-child{border-bottom:1px solid rgba(255,255,255,.08)}
+#p0w-settings-panel .p0w-module{margin:0 0 32px}
+#p0w-settings-panel .p0w-module-title{margin:0 0 4px;font-size:16px;font-weight:600}
+#p0w-settings-panel .p0w-module-description{margin:0 0 18px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
+#p0w-settings-panel .p0w-setting{display:flex;align-items:flex-start;gap:16px;padding:12px 0}
 #p0w-settings-panel .p0w-setting-text{flex:1}
 #p0w-settings-panel .p0w-setting-title{display:block;font-weight:600}
 #p0w-settings-panel .p0w-setting-description{display:block;margin-top:3px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
@@ -33,7 +30,6 @@ export default class Pr0AppSettings {
   private originalActiveClassName: string | null = null;
 
   constructor(modules: PoweruserModule[], activated: PoweruserModule[]) {
-    // Doppelte Modul-IDs verhindern doppelte Toggles.
     const seen = new Set<string>();
     this.modules = modules.filter((module) => {
       if (seen.has(module.id)) {
@@ -162,14 +158,11 @@ export default class Pr0AppSettings {
     );
     const normalLink = links.find((link) => link !== activeLink) ?? links[0];
 
-    // Basis-Stil immer von einem regulären, nicht aktiven Link übernehmen.
     if (normalLink !== undefined) {
       entry.className = normalLink.className;
     }
 
     if (location.hash === "#p0weruser") {
-      // Während das Poweruser-Panel offen ist, übernehmen wir den Aktiv-Stil für unseren Eintrag
-      // und entfernen ihn temporär vom regulären aktiven Link.
       if (activeLink !== undefined) {
         if (this.originalActiveClassName === null) {
           this.originalActiveClassName = activeLink.className;
@@ -226,26 +219,71 @@ export default class Pr0AppSettings {
     const box = document.createElement("section");
     box.className = "p0w-module";
 
-    const header = document.createElement("div");
-    header.className = "p0w-module-header";
+    const title = document.createElement("h3");
+    title.className = "p0w-module-title";
+    title.textContent = module.name;
 
-    const toggle = this.buildToggle(
-      module.name,
-      stripTags(module.description),
-      this.isActive(module),
-      (checked) => this.setModuleActive(module, checked)
-    );
+    const description = document.createElement("p");
+    description.className = "p0w-module-description";
+    description.innerHTML = module.description;
 
-    header.append(toggle);
-    box.append(header);
+    box.append(title, description);
 
-    if (this.isActive(module) && typeof module.getSettings === "function") {
-      for (const setting of module.getSettings()) {
-        box.append(this.buildSetting(module, setting));
+    const settings = typeof module.getSettings === "function" ? module.getSettings() : [];
+
+    if (settings.length === 0) {
+      // Module ohne eigene Einstellungen erhalten einen Modul-Toggle.
+      box.append(
+        this.buildToggle(
+          module.name,
+          stripTags(module.description),
+          this.isActive(module),
+          (checked) => this.setModuleActive(module, checked)
+        )
+      );
+      return box;
+    }
+
+    // Bei Modulen mit Einstellungen ist der erste Checkbox-Toggle gleichzeitig der Modul-Toggle.
+    // Dadurch gibt es keinen doppelten Toggle mit dem Modulnamen.
+    let primaryHandled = false;
+
+    for (const setting of settings) {
+      const isPrimaryCheckbox =
+        !primaryHandled &&
+        setting.type === "checkbox";
+
+      if (isPrimaryCheckbox) {
+        primaryHandled = true;
+        box.append(
+          this.buildPrimaryToggle(module, setting)
+        );
+        continue;
       }
+
+      box.append(this.buildSetting(module, setting));
     }
 
     return box;
+  }
+
+  private buildPrimaryToggle(
+    module: PoweruserModule,
+    setting: { id: string; title: string; description: string; type: string }
+  ): HTMLElement {
+    const settingKey = `${module.id}.settings.${setting.id}`;
+    const settingValue = Boolean(Settings.get(settingKey));
+    const moduleActive = this.isActive(module);
+
+    return this.buildToggle(
+      module.name,
+      stripTags(setting.description),
+      moduleActive,
+      (checked) => {
+        Settings.set(settingKey, String(checked));
+        this.setModuleActive(module, checked);
+      }
+    );
   }
 
   private setModuleActive(module: PoweruserModule, active: boolean) {
@@ -259,8 +297,6 @@ export default class Pr0AppSettings {
       void module.load();
     }
 
-    // Das Panel wird neu aufgebaut, damit der angezeigte Zustand immer dem gespeicherten
-    // Zustand entspricht. Ein Deaktivieren braucht derzeit noch ein vollständiges Neuladen.
     this.openSettingsPanel();
   }
 
