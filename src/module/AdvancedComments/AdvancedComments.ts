@@ -36,7 +36,8 @@ export default class AdvancedComments implements PoweruserModule {
     private ownNames = new Set<string>();
     private ownNameTries = 0;
     private timer: number | undefined;
-    private startupTries = 0;
+    private interval: number | undefined;
+    private lastArticleCount = -1;
 
 
     static handleMouseover(pId: string, source: HTMLElement) {
@@ -102,8 +103,6 @@ export default class AdvancedComments implements PoweruserModule {
 
     // ---- pr0.app ----
 
-    // Kommentare sind <article>-Elemente im Bereich [data-item-section="comments"]. Antworten liegen in
-    // verschachtelten Containern; deren Anzahl ergibt die Tiefe.
     private loadPr0App() {
         loadStyle(PR0APP_STYLE);
         this.loadOwnNames();
@@ -114,18 +113,24 @@ export default class AdvancedComments implements PoweruserModule {
         };
         new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
 
-        // Beim ersten Laden können die Kommentare bereits gerendert sein, ohne dass danach eine
-        // Mutation ausgelöst wird. Deshalb wird der erste Durchlauf mehrfach wiederholt.
-        this.startupRetry();
-    }
+        // React kann Kommentare beim Postwechsel rendern, ohne dass unser Observer eine verwertbare
+        // Änderung sieht. Ein leichter Intervall prüft daher, ob Kommentare vorhanden, aber noch
+        // ungefärbt sind.
+        this.interval = window.setInterval(() => {
+            const section = document.querySelector('[data-item-section="comments"]');
+            if (section === null) {
+                return;
+            }
 
-    private startupRetry() {
-        this.startupTries++;
+            const count = section.querySelectorAll('article').length;
+            const colored = section.querySelectorAll('[data-p0w-color]').length;
+
+            if (count > 0 && (colored === 0 || count !== this.lastArticleCount)) {
+                this.processPr0App();
+            }
+        }, 500);
+
         this.processPr0App();
-
-        if (this.startupTries < 20) {
-            window.setTimeout(() => this.startupRetry(), 250);
-        }
     }
 
     private async loadOwnNames() {
@@ -175,7 +180,43 @@ export default class AdvancedComments implements PoweruserModule {
 
         const colorsEnabled = this.isDisplayColorsEnabled !== false && this.isDisplayColorsEnabled !== 'false';
         const articles = Array.from(section.querySelectorAll<HTMLElement>('article'));
-        const lastAtDepth: HTMLElement[] = [];
+
+        // Zuordnung: ID eines Antworten-Containers -> übergeordneter Kommentar.
+        // Der Balken-Button im Eltern-Kommentar verweist mit aria-controls auf den Container.
+        const parentByRepliesId = new Map<string, HTMLElement>();
+        for (const article of articles) {
+            const controls = article
+                .querySelector<HTMLButtonElement>('button[aria-controls$="-replies"]')
+                ?.getAttribute('aria-controls');
+            if (controls) {
+                parentByRepliesId.set(controls, article);
+            }
+        }
+
+        // Echte Antworttiefe über die Elternkette bestimmen. Das ist stabil, auch wenn React
+        // Container beim Ein- und Ausklappen verschiebt oder wiederverwendet.
+        const depthByArticle = new Map<HTMLElement, number>();
+        for (const article of articles) {
+            let depth = 0;
+            let current = article;
+
+            while (true) {
+                const replies = current.closest<HTMLElement>('[id$="-replies"]');
+                if (replies === null || replies === undefined) {
+                    break;
+                }
+
+                const parent = parentByRepliesId.get(replies.id);
+                if (parent === undefined || parent === current) {
+                    break;
+                }
+
+                depth++;
+                current = parent;
+            }
+
+            depthByArticle.set(article, depth);
+        }
 
         // Zuerst alle bisherigen Farbmarkierungen entfernen. Nach dem Einklappen können Container
         // wiederverwendet werden; ohne Reset blieben sonst Farben der vorherigen Struktur bestehen.
@@ -187,19 +228,7 @@ export default class AdvancedComments implements PoweruserModule {
         }
 
         for (const article of articles) {
-            let depth = 0;
-            let node = article.parentElement;
-            while (node !== null && node !== section) {
-                // Antworten liegen in Containern, deren ID auf "-replies" endet.
-                if (node.id?.endsWith('-replies')) {
-                    depth++;
-                }
-                node = node.parentElement;
-            }
-
-            const parent = depth > 0 ? lastAtDepth[depth - 1] ?? null : null;
-            lastAtDepth[depth] = article;
-            lastAtDepth.length = depth + 1;
+            const depth = depthByArticle.get(article) ?? 0;
 
             // Kommentarfarben: Nur den klickbaren grauen Balken färben, nicht den Pfeil-Button.
             if (colorsEnabled && depth > 0) {
@@ -223,8 +252,12 @@ export default class AdvancedComments implements PoweruserModule {
             }
 
             // Sprung zum Eltern-Kommentar
+            const replies = article.closest<HTMLElement>('[id$="-replies"]');
+            const parent = replies ? parentByRepliesId.get(replies.id) ?? null : null;
             this.syncParentButton(article, parent);
         }
+
+        this.lastArticleCount = articles.length;
     }
 
     private syncParentButton(article: HTMLElement, parent: HTMLElement | null) {
