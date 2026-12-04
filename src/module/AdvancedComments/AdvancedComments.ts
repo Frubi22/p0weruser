@@ -182,7 +182,7 @@ export default class AdvancedComments implements PoweruserModule {
                 const collapseButton = article.closest('[id$="-replies"]')
                     ?.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
                 if (collapseButton !== null && collapseButton !== undefined) {
-                    collapseButton.style.backgroundColor = color;
+                    collapseButton.style.setProperty('background-color', color, 'important');
                 }
             }
 
