@@ -49,13 +49,16 @@ const loadModule = async (module: PoweruserModule) => {
 const loadModules = async (modulesToLoad: PoweruserModule[]) =>
   Promise.all(modulesToLoad.map((m) => loadModule(m)));
 const addStyles = () => {
-  // FontAwesome (Icons)
-  let fa = document.createElement("link");
-  fa.type = "text/css";
-  fa.rel = "stylesheet";
-  fa.href =
-    "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css";
-  document.getElementsByTagName("head")[0].appendChild(fa);
+  // FontAwesome (Icons). Die CSP von pr0.app blockiert externe Stylesheets (style-src 'self' 'unsafe-inline'
+  // fonts.googleapis.com), daher wird es nur auf pr0gramm.com geladen.
+  if (isLegacy) {
+    let fa = document.createElement("link");
+    fa.type = "text/css";
+    fa.rel = "stylesheet";
+    fa.href =
+      "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css";
+    document.getElementsByTagName("head")[0].appendChild(fa);
+  }
 
   let globalStyle = document.createElement("style");
   globalStyle.textContent = styles;
