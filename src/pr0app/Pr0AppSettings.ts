@@ -63,9 +63,6 @@ export default class Pr0AppSettings {
     return this.activated.some((active) => active.id === module.id);
   }
 
-  // Poweruser wird wie die anderen Einstellungslinks in die linke Navigation integriert.
-  // Damit Hover und aktiver Zustand exakt zum pr0.app-Design passen, kopieren wir die Klassen
-  // des aktuell aktiven regulären Navlinks.
   private injectSettingsNavigation() {
     const ensure = () => {
       if (!location.pathname.startsWith("/settings")) {
@@ -133,17 +130,14 @@ export default class Pr0AppSettings {
 
     const activeLink = Array.from(
       document.querySelectorAll<HTMLAnchorElement>("aside a[href^='/settings/']")
-    ).find((link) => {
-      const href = link.getAttribute("href") ?? "";
-      return href === location.pathname;
-    });
+    ).find((link) => link.getAttribute("href") === location.pathname);
 
     if (activeLink !== undefined) {
       entry.className = activeLink.className;
     }
 
+    // Der Poweruser-Eintrag darf den regulären Aktiv-Zustand nicht beeinflussen.
     if (location.hash === "#p0weruser") {
-      // Wir übernehmen den visuellen Aktiv-Zustand des regulären Links, ohne dessen href zu ändern.
       entry.setAttribute("aria-current", "page");
     } else {
       entry.removeAttribute("aria-current");
@@ -197,23 +191,13 @@ export default class Pr0AppSettings {
     header.className = "p0w-module-header";
 
     const toggle = this.buildToggle(
-      "Modul aktiv",
-      "Aktiviert oder deaktiviert dieses p0weruser-Modul.",
+      module.name,
+      stripTags(module.description),
       this.isActive(module),
       (checked) => this.setModuleActive(module, checked)
     );
 
-    const text = document.createElement("div");
-    text.className = "p0w-module-text";
-    const title = document.createElement("span");
-    title.className = "p0w-module-title";
-    title.textContent = module.name;
-    const description = document.createElement("span");
-    description.className = "p0w-module-description";
-    description.innerHTML = module.description;
-    text.append(title, description);
-
-    header.append(toggle, text);
+    header.append(toggle);
     box.append(header);
 
     if (this.isActive(module) && typeof module.getSettings === "function") {
@@ -234,7 +218,6 @@ export default class Pr0AppSettings {
     window.localStorage.setItem("activated_modules", JSON.stringify(next));
 
     if (active) {
-      // Ein neu aktiviertes Modul kann sofort geladen werden.
       void module.load();
     }
   }
@@ -342,8 +325,6 @@ export default class Pr0AppSettings {
   }
 
   private open() {
-    // Der frühere schwebende Button ist entfernt. Diese Methode bleibt nur als Fallback,
-    // falls andere Codepfade sie noch aufrufen.
     this.openSettingsPanel();
   }
 }
