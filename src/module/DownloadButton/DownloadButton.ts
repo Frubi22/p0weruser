@@ -122,9 +122,23 @@ export default class DownloadButton implements PoweruserModule {
         button.type = "button";
         button.textContent = "D0wnload";
         button.style.cssText =
-          "position:fixed;right:16px;bottom:16px;z-index:2147483000;padding:8px 14px;border:0;border-radius:4px;cursor:pointer;background:#ee4d2e;color:#fff;font:600 13px sans-serif;";
+          "padding:6px 12px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:600 13px sans-serif;cursor:pointer;";
         button.addEventListener("click", () => this.onPr0AppDownloadClick());
-        document.body.appendChild(button);
+
+        const meta = document.querySelector('[data-item-section="meta"]');
+        const reportButton = Array.from(meta?.querySelectorAll("button") ?? [])
+          .find((candidate) => /hochladen\s+melden/i.test(candidate.textContent ?? ""));
+
+        if (meta !== null) {
+          if (reportButton !== undefined) {
+            reportButton.insertAdjacentElement("beforebegin", button);
+          } else {
+            meta.appendChild(button);
+          }
+        } else {
+          document.body.appendChild(button);
+        }
+
         this.pr0AppButton = button;
       }
     }
