@@ -106,8 +106,17 @@ export default class WidescreenMode implements PoweruserModule {
   }
 
   getSettings() {
+    // Auf pr0.app gibt es vorerst nur An/Aus. Die alten Optionen (Grid, Spalten, Gap,
+    // Feed-Größe, Kommentare unter Medien, Post-Höhe) betreffen das alte Layout.
     if (isPr0App) {
-      return [];
+      return [
+        {
+          id: "enabled",
+          title: "Widescreen Mode aktivieren",
+          description: "Nutze die volle Breite deines Bildschirms.",
+          type: "checkbox",
+        },
+      ];
     }
 
     return [
