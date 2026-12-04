@@ -29,13 +29,38 @@ const STYLE = `
 
 export default class Pr0AppSettings {
   private readonly modules: PoweruserModule[];
-  private readonly activated: PoweruserModule[];
+  private activeIds: string[];
+  private originalActiveClassName: string | null = null;
 
   constructor(modules: PoweruserModule[], activated: PoweruserModule[]) {
-    this.modules = modules;
-    this.activated = activated;
+    // Doppelte Modul-IDs verhindern doppelte Toggles.
+    const seen = new Set<string>();
+    this.modules = modules.filter((module) => {
+      if (seen.has(module.id)) {
+        return false;
+      }
+      seen.add(module.id);
+      return true;
+    });
+
+    this.activeIds = this.readActiveIds();
     this.injectStyle();
     this.injectSettingsNavigation();
+  }
+
+  private readActiveIds(): string[] {
+    try {
+      const value = window.localStorage.getItem("activated_modules");
+      const parsed = value === null ? [] : JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writeActiveIds(ids: string[]) {
+    this.activeIds = Array.from(new Set(ids));
+    window.localStorage.setItem("activated_modules", JSON.stringify(this.activeIds));
   }
 
   private injectStyle() {
@@ -60,7 +85,7 @@ export default class Pr0AppSettings {
   }
 
   private isActive(module: PoweruserModule): boolean {
-    return this.activated.some((active) => active.id === module.id);
+    return this.activeIds.includes(module.id);
   }
 
   private injectSettingsNavigation() {
@@ -128,19 +153,33 @@ export default class Pr0AppSettings {
       return;
     }
 
-    const activeLink = Array.from(
+    const links = Array.from(
       document.querySelectorAll<HTMLAnchorElement>("aside a[href^='/settings/']")
-    ).find((link) => link.getAttribute("href") === location.pathname);
+    ).filter((link) => link.id !== "p0w-settings-entry");
 
-    if (activeLink !== undefined) {
-      entry.className = activeLink.className;
+    const activeLink = links.find(
+      (link) => link.getAttribute("href") === location.pathname
+    );
+    const normalLink = links.find((link) => link !== activeLink) ?? links[0];
+
+    // Basis-Stil immer von einem regulären, nicht aktiven Link übernehmen.
+    if (normalLink !== undefined) {
+      entry.className = normalLink.className;
     }
 
-    // Der Poweruser-Eintrag darf den regulären Aktiv-Zustand nicht beeinflussen.
     if (location.hash === "#p0weruser") {
-      entry.setAttribute("aria-current", "page");
-    } else {
-      entry.removeAttribute("aria-current");
+      // Während das Poweruser-Panel offen ist, übernehmen wir den Aktiv-Stil für unseren Eintrag
+      // und entfernen ihn temporär vom regulären aktiven Link.
+      if (activeLink !== undefined) {
+        if (this.originalActiveClassName === null) {
+          this.originalActiveClassName = activeLink.className;
+        }
+        entry.className = activeLink.className;
+        activeLink.className = normalLink?.className ?? activeLink.className;
+      }
+    } else if (this.originalActiveClassName !== null && activeLink !== undefined) {
+      activeLink.className = this.originalActiveClassName;
+      this.originalActiveClassName = null;
     }
   }
 
@@ -210,16 +249,19 @@ export default class Pr0AppSettings {
   }
 
   private setModuleActive(module: PoweruserModule, active: boolean) {
-    const current = this.activated.map((item) => item.id);
     const next = active
-      ? Array.from(new Set([...current, module.id]))
-      : current.filter((id) => id !== module.id);
+      ? Array.from(new Set([...this.activeIds, module.id]))
+      : this.activeIds.filter((id) => id !== module.id);
 
-    window.localStorage.setItem("activated_modules", JSON.stringify(next));
+    this.writeActiveIds(next);
 
     if (active) {
       void module.load();
     }
+
+    // Das Panel wird neu aufgebaut, damit der angezeigte Zustand immer dem gespeicherten
+    // Zustand entspricht. Ein Deaktivieren braucht derzeit noch ein vollständiges Neuladen.
+    this.openSettingsPanel();
   }
 
   private closeSettingsPanel() {
@@ -322,9 +364,5 @@ export default class Pr0AppSettings {
       Boolean(current),
       (checked) => Settings.set(key, String(checked))
     );
-  }
-
-  private open() {
-    this.openSettingsPanel();
   }
 }
