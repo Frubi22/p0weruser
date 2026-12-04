@@ -122,7 +122,9 @@ export default class Pr0AppSettings {
 
       this.syncNavigationState();
 
-      if (location.hash !== "#p0weruser") {
+      if (location.hash === "#p0weruser") {
+        this.openSettingsPanel();
+      } else {
         this.closeSettingsPanel();
       }
     };
@@ -140,6 +142,13 @@ export default class Pr0AppSettings {
     }, true);
 
     window.addEventListener("popstate", () => this.closeSettingsPanel());
+    window.addEventListener("hashchange", () => {
+      if (location.hash === "#p0weruser") {
+        this.openSettingsPanel();
+      } else {
+        this.closeSettingsPanel();
+      }
+    });
     new MutationObserver(ensure).observe(document.body, { childList: true, subtree: true });
   }
 
@@ -187,7 +196,6 @@ export default class Pr0AppSettings {
       return;
     }
 
-    location.hash = "#p0weruser";
     document.getElementById("p0w-settings-panel")?.remove();
 
     const panel = document.createElement("div");
@@ -219,20 +227,9 @@ export default class Pr0AppSettings {
     const box = document.createElement("section");
     box.className = "p0w-module";
 
-    const title = document.createElement("h3");
-    title.className = "p0w-module-title";
-    title.textContent = module.name;
-
-    const description = document.createElement("p");
-    description.className = "p0w-module-description";
-    description.innerHTML = module.description;
-
-    box.append(title, description);
-
     const settings = typeof module.getSettings === "function" ? module.getSettings() : [];
 
     if (settings.length === 0) {
-      // Module ohne eigene Einstellungen erhalten einen Modul-Toggle.
       box.append(
         this.buildToggle(
           module.name,
@@ -244,20 +241,14 @@ export default class Pr0AppSettings {
       return box;
     }
 
-    // Bei Modulen mit Einstellungen ist der erste Checkbox-Toggle gleichzeitig der Modul-Toggle.
-    // Dadurch gibt es keinen doppelten Toggle mit dem Modulnamen.
+    // Der erste Checkbox-Toggle ist der Modul-Toggle. Er trägt den Modulnamen und die
+    // Modulbeschreibung; zusätzliche Einstellungen werden darunter normal angezeigt.
     let primaryHandled = false;
 
     for (const setting of settings) {
-      const isPrimaryCheckbox =
-        !primaryHandled &&
-        setting.type === "checkbox";
-
-      if (isPrimaryCheckbox) {
+      if (!primaryHandled && setting.type === "checkbox") {
         primaryHandled = true;
-        box.append(
-          this.buildPrimaryToggle(module, setting)
-        );
+        box.append(this.buildPrimaryToggle(module, setting));
         continue;
       }
 
@@ -272,13 +263,11 @@ export default class Pr0AppSettings {
     setting: { id: string; title: string; description: string; type: string }
   ): HTMLElement {
     const settingKey = `${module.id}.settings.${setting.id}`;
-    const settingValue = Boolean(Settings.get(settingKey));
-    const moduleActive = this.isActive(module);
 
     return this.buildToggle(
       module.name,
-      stripTags(setting.description),
-      moduleActive,
+      stripTags(module.description),
+      this.isActive(module),
       (checked) => {
         Settings.set(settingKey, String(checked));
         this.setModuleActive(module, checked);
@@ -296,8 +285,6 @@ export default class Pr0AppSettings {
     if (active) {
       void module.load();
     }
-
-    this.openSettingsPanel();
   }
 
   private closeSettingsPanel() {
