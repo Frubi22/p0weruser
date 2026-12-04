@@ -13,16 +13,9 @@ const PR0APP_COLORS = [
 ];
 
 // Der graue Balken von pr0.app sitzt am ersten Kind des BorderCollapsible-Containers.
-// Wir setzen daher eine CSS-Variable auf diesem Container und überschreiben die Farbe
-// des vorhandenen Balkens, statt einen zweiten Balken hinzuzufügen.
+// Wir setzen die Farbe direkt per Inline-Style auf diesem Element. Das überschreibt die
+// graue Farbe zuverlässig und erzeugt keinen zweiten Balken.
 const PR0APP_STYLE = `
-[data-item-section="comments"] [data-p0w-color] > div:first-child {
-    --p0w-comment-color: currentColor;
-}
-[data-item-section="comments"] [data-p0w-color] > div:first-child > div:first-child {
-    border-left-color: var(--p0w-comment-color) !important;
-}
-${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] [data-p0w-color="${i + 1}"] > div:first-child { --p0w-comment-color: ${color}; }`).join('\n')}
 [data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
     border: 1px solid #ee4d2e;
     border-radius: 4px;
@@ -185,11 +178,15 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben: Antworten aller Tiefen bekommen einen farbigen Balken.
+            // Kommentarfarben: Den vorhandenen grauen Balken direkt einfärben.
             if (colorsEnabled && depth > 0) {
-                article.setAttribute('data-p0w-color', String(((depth - 1) % PR0APP_COLORS.length) + 1));
-            } else {
-                article.removeAttribute('data-p0w-color');
+                const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
+                const borderHost = article.closest('[data-sentry-component="BorderCollapsible"]')
+                    ?.querySelector<HTMLElement>(':scope > div:first-child > div:first-child');
+                if (borderHost !== null && borderHost !== undefined) {
+                    borderHost.style.borderLeft = `3px solid ${color}`;
+                    borderHost.style.borderLeftColor = color;
+                }
             }
 
             // Eigene Kommentare: Rahmen statt roter Schrift.
