@@ -7,7 +7,6 @@ import { getItemIdFromLocation } from "@/pr0app/Router";
 import {
   findMedia,
   openPanel,
-  syncFloatingButton,
   watchItem,
 } from "@/pr0app/Media";
 
@@ -173,6 +172,8 @@ export default class Rep0st implements PoweruserModule {
     }
   }
 
+  // ---- pr0.app ----
+
   private initPr0App() {
     this.pr0AppActive = true;
 
@@ -186,15 +187,47 @@ export default class Rep0st implements PoweruserModule {
         }
 
         const eligible = id !== null && media !== null && !media.isVideo && !media.isGif;
-        syncFloatingButton(PR0APP_REP0ST_BUTTON, "rep0st?", 56, eligible, () =>
-          this.checkPr0AppImage()
-        );
+        this.syncMetaButton(eligible);
 
         if (!eligible || this.panelItemId !== id) {
           document.getElementById(PR0APP_REP0ST_PANEL)?.remove();
           this.panelItemId = null;
         }
       });
+    }
+  }
+
+  // Der Button liegt im Meta-Bereich direkt vor "Hochlad melden" und übernimmt dessen Button-Stil.
+  private syncMetaButton(eligible: boolean) {
+    const reportButton = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Hochlad melden"], button[title="Hochlad melden"]'
+    );
+    const existing = document.getElementById(PR0APP_REP0ST_BUTTON);
+
+    if (!eligible || reportButton === null || reportButton.parentElement === null) {
+      existing?.remove();
+      return;
+    }
+
+    const container = reportButton.parentElement;
+    let button = existing as HTMLButtonElement | null;
+
+    if (button === null) {
+      button = document.createElement("button");
+      button.id = PR0APP_REP0ST_BUTTON;
+      button.type = "button";
+      button.title = "Prüfe, ob es sich um einen Repost handelt";
+      button.setAttribute("aria-label", "Prüfe, ob es sich um einen Repost handelt");
+      button.textContent = "rep0st?";
+      button.className = reportButton.className;
+      button.addEventListener("click", () => this.checkPr0AppImage());
+    }
+
+    if (
+      button.parentElement !== container ||
+      button.nextElementSibling !== reportButton
+    ) {
+      container.insertBefore(button, reportButton);
     }
   }
 

@@ -22,7 +22,7 @@ const STYLE = `
 #p0w-settings-panel .p0w-toggle input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 #p0w-settings-panel .p0w-toggle-track{position:absolute;inset:0;border-radius:999px;background:#3a3a3c;transition:background .18s ease}
 #p0w-settings-panel .p0w-toggle-thumb{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .18s ease}
-#p0w-settings-panel .p0w-toggle input:checked ~ .p0w-toggle-track{background:#ee4d2e}
+#p0w-settings-panel .p0w-toggle input:checked ~ .p0w-toggle-track{background:var(--p0w-accent,#ee4d2e)}
 #p0w-settings-panel .p0w-toggle input:checked ~ .p0w-toggle-thumb{transform:translateX(20px)}
 #p0w-settings-panel input[type=text]{width:100%;max-width:420px;padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:inherit}
 `;
@@ -32,7 +32,6 @@ type ExtraSetting = { key: string; title: string; description: string };
 export default class Pr0AppSettings {
   private readonly modules: PoweruserModule[];
   private activeIds: string[];
-  // Module, deren Effekte aktuell auf der Seite laufen. Verhindert doppeltes Laden.
   private readonly running = new Set<string>();
   private originalActiveClassName: string | null = null;
   private readonly collapsed = new Set<string>();
@@ -57,7 +56,6 @@ export default class Pr0AppSettings {
     }
   }
 
-  // Nur diese Module haben verschachtelte Zusatzeinstellungen. Alle anderen haben nur den Modul-Toggle.
   private getExtraSettings(module: PoweruserModule): ExtraSetting[] {
     if (typeof module.getSettings !== "function") {
       return [];
@@ -223,6 +221,12 @@ export default class Pr0AppSettings {
     if (location.hash === "#p0weruser") {
       entry.className = activeClass;
       activeLink.className = normalLink.className;
+
+      // Übernimmt die Akzentfarbe des aktiven Menüpunkts für unsere Toggles.
+      const accent = window.getComputedStyle(activeLink).color;
+      if (accent) {
+        document.documentElement.style.setProperty("--p0w-accent", accent);
+      }
     } else {
       entry.className = normalLink.className;
       if (this.originalActiveClassName !== null) {
@@ -315,7 +319,7 @@ export default class Pr0AppSettings {
       const nested = document.createElement("div");
       nested.className = "p0w-nested";
       for (const extra of extras) {
-        nested.append(this.buildTextSetting(extra));
+        nested.append(this.buildTextSetting(extra, module));
       }
       box.append(nested);
     }
@@ -323,8 +327,6 @@ export default class Pr0AppSettings {
     return box;
   }
 
-  // Aktivieren lädt das Modul sofort. Deaktivieren ruft unload() auf, sofern das Modul es anbietet;
-  // andernfalls bleibt das Modul bis zum nächsten vollständigen Neuladen aktiv.
   private async setModuleActive(module: PoweruserModule, active: boolean) {
     const next = active
       ? Array.from(new Set([...this.activeIds, module.id]))
@@ -410,7 +412,7 @@ export default class Pr0AppSettings {
     return row;
   }
 
-  private buildTextSetting(extra: ExtraSetting): HTMLElement {
+  private buildTextSetting(extra: ExtraSetting, module: PoweruserModule): HTMLElement {
     const row = document.createElement("div");
     row.className = "p0w-setting";
 
@@ -428,7 +430,10 @@ export default class Pr0AppSettings {
     const current = Settings.get(extra.key);
     input.value = current === true || current === false ? "" : String(current);
     input.style.marginTop = "8px";
-    input.addEventListener("change", () => Settings.set(extra.key, input.value));
+    input.addEventListener("change", () => {
+      Settings.set(extra.key, input.value);
+      void module.refresh?.();
+    });
 
     text.append(title, description, input);
     row.append(text);
