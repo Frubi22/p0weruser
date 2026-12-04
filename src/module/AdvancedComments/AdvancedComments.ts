@@ -22,7 +22,7 @@ const PR0APP_STYLE = `
 [data-item-section="comments"] article[data-p0w-flash] { outline: 2px solid #ee4d2e; outline-offset: -2px; }
 button[data-p0w-up] { background: none; border: 0; color: inherit; cursor: pointer; opacity: .7; padding: 0 6px; font: inherit; }
 button[data-p0w-up]:hover { opacity: 1; }
-[data-item-section="comments"] [data-p0w-color] button[title*="einklappen"] {
+[data-item-section="comments"] [data-p0w-color] button[title^="Antworten auf "][title$=" einklappen"] {
     background-color: var(--p0w-comment-color) !important;
 }
 `;
@@ -177,6 +177,15 @@ export default class AdvancedComments implements PoweruserModule {
         const articles = Array.from(section.querySelectorAll<HTMLElement>('article'));
         const lastAtDepth: HTMLElement[] = [];
 
+        // Zuerst alle bisherigen Farbmarkierungen entfernen. Nach dem Einklappen können Container
+        // wiederverwendet werden; ohne Reset blieben sonst Farben der vorherigen Struktur bestehen.
+        if (colorsEnabled) {
+            for (const replies of Array.from(section.querySelectorAll<HTMLElement>('[id$="-replies"]'))) {
+                replies.style.removeProperty('--p0w-comment-color');
+                replies.removeAttribute('data-p0w-color');
+            }
+        }
+
         for (const article of articles) {
             let depth = 0;
             let node = article.parentElement;
@@ -192,10 +201,13 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben: Farbe am stabilen Antworten-Container setzen, nicht am React-Button.
+            // Kommentarfarben: Nur den klickbaren grauen Balken färben, nicht den Pfeil-Button.
             if (colorsEnabled && depth > 0) {
                 const replies = article.closest<HTMLElement>('[id$="-replies"]');
-                if (replies !== null && replies !== undefined) {
+                const bar = replies?.querySelector<HTMLButtonElement>(
+                    'button[title^="Antworten auf "][title$=" einklappen"]'
+                );
+                if (replies !== null && replies !== undefined && bar !== null && bar !== undefined) {
                     const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
                     replies.style.setProperty('--p0w-comment-color', color);
                     replies.setAttribute('data-p0w-color', '');
