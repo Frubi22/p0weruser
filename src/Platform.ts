@@ -10,10 +10,11 @@ export const isPr0App = platform === "pr0app";
 
 // IDs der Module, die bereits auf dem neuen Frontend (pr0.app) funktionieren.
 // Wird erweitert, sobald ein Modul portiert wurde.
+// ImageOCR fehlt absichtlich: Die CSP von pr0.app blockiert die Tesseract-Worker.
 export const PR0APP_SUPPORTED_MODULES: string[] = [
   "AnonymousTitle",
   "DownloadButton",
   "Rep0st",
-  "ImageOCR",
   "BenisInNavbar",
+  "ViewedPostsMarker",
 ];

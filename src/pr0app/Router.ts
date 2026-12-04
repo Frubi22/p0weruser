@@ -22,8 +22,11 @@ export const startLocationWatcher = () => {
   window.setInterval(check, 300);
 };
 
-// Erkennt Detailseiten wie /top/123456 oder /new/123456 (letztes Pfadsegment ist die Post-ID).
+// Erkennt Detailseiten wie /top/123456, /new/123456 oder /new/123456:comment789
+// (letztes Pfadsegment beginnt mit der Post-ID).
 export const getItemIdFromLocation = (): number | null => {
-  const match = window.location.pathname.match(/^\/(?:[^/]+\/)*(\d{3,})\/?$/);
+  const match = window.location.pathname.match(
+    /^\/(?:[^/]+\/)*(\d{3,})(?::comment\d+)?\/?$/
+  );
   return match !== null ? Number(match[1]) : null;
 };

@@ -9,6 +9,12 @@ import Utils, { loadStyle } from "@/Utils";
 import style from "./viewedPostsMarker.less?inline";
 import { deflate } from "pako";
 import { info } from "../../core/logger";
+import { isPr0App } from "@/Platform";
+import {
+  getItemIdFromLocation,
+  LOCATION_CHANGE_EVENT,
+  startLocationWatcher,
+} from "@/pr0app/Router";
 
 // Magic Strings
 const viewedPostsStorageV1 = "viewed_posts";
@@ -16,6 +22,12 @@ const viewedPostsStorageV2 = "viewed_posts_binary";
 const viewedPostsStorageBackup = "viewed_posts_backup";
 const pr0grammBitsVersionHeader = "X-pr0gramm-Bits-Version";
 const pr0grammNonceHeader = "X-pr0gramm-Nonce";
+
+// Feed-Kacheln auf pr0.app sind <a data-item-id="..." href="/new/...">.
+const PR0APP_STYLE = `
+a[data-p0w-seen] > img { opacity: .35; filter: grayscale(.5); transition: opacity .1s; }
+a[data-p0w-seen]:hover > img { opacity: 1; filter: none; }
+`;
 
 export default class ViewedPostsMarker implements PoweruserModule {
   readonly id = "ViewedPostsMarker";
@@ -38,6 +50,11 @@ export default class ViewedPostsMarker implements PoweruserModule {
   private needsSync = false;
 
   async load() {
+    if (isPr0App) {
+      this.loadPr0App();
+      return;
+    }
+
     let _this = this;
 
     if (this.needsMigration()) {
@@ -79,6 +96,53 @@ export default class ViewedPostsMarker implements PoweruserModule {
     loadStyle(style);
   }
 
+  // ---- pr0.app ----
+
+  // Lokale Markierung (ohne Abgleich mit dem Server): Ein Post gilt als gesehen, sobald seine
+  // Detailseite geöffnet wurde. Gesehene Kacheln im Feed werden abgedunkelt.
+  private loadPr0App() {
+    this.updateViewedPosts(this.loadFromLocalStorage());
+    loadStyle(PR0APP_STYLE);
+
+    let markTimer: number | undefined;
+    const mark = () => {
+      document
+        .querySelectorAll<HTMLAnchorElement>("a[data-item-id]")
+        .forEach((tile) => {
+          const id = Number(tile.dataset.itemId);
+          if (this.isSeen(id)) {
+            tile.setAttribute("data-p0w-seen", "");
+          } else {
+            tile.removeAttribute("data-p0w-seen");
+          }
+        });
+    };
+    const scheduleMark = () => {
+      window.clearTimeout(markTimer);
+      markTimer = window.setTimeout(mark, 150);
+    };
+
+    const recordCurrent = () => {
+      const id = getItemIdFromLocation();
+      if (id === null || this.isSeen(id)) {
+        return;
+      }
+      this.mergeIntoViewedPosts([id]);
+      this.writeToLocalStorage(this.viewedPosts);
+      scheduleMark();
+    };
+
+    startLocationWatcher();
+    window.addEventListener(LOCATION_CHANGE_EVENT, recordCurrent);
+    new MutationObserver(scheduleMark).observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    recordCurrent();
+    scheduleMark();
+  }
+
   static markAsViewed(id: number) {
     let elem = document.querySelector(`#item-${id} > p-thumbnail`);
 
@@ -88,6 +152,11 @@ export default class ViewedPostsMarker implements PoweruserModule {
   }
 
   getSettings(): ModuleSetting[] {
+    // Die Optionen betreffen nur die alte Seite (Sammlungen, Server-Abgleich).
+    if (isPr0App) {
+      return [];
+    }
+
     return [
       {
         id: "mark_own_favorites_as_viewed",
