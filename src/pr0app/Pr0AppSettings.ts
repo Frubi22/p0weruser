@@ -4,15 +4,24 @@ import { PoweruserModule } from "@/types";
 const stripTags = (html: string): string =>
   new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
-// Klassen der nativen pr0.app-Toggles (ToggleSwitchWithSaveIndicator), damit Design und Akzentfarbe identisch sind.
+// Klassen der nativen pr0.app-Toggles (ToggleSwitchWithSaveIndicator).
 const NATIVE_ROW = "x78zum5 x6s0dn4";
 const NATIVE_LABEL =
   "x1n2onr6 xuhn19z xdwjn22 x1bbhuir x1hzz0wf x1t137rt x1xxhg8u x1uczgqu xdavxqc x1951n4w x1ypdohk xrvj5dj x1pmbctz x6s0dn4 x1qqimka xwjhlje x1i10hfl";
 const NATIVE_SWITCH_OUTER = "x3nfvp2 x6s0dn4 x87ps6o";
 const NATIVE_SWITCH_INNER = "x1n2onr6 x1rg5ohu xcnyci5 x871ebj";
 const NATIVE_INPUT = "x10l6tqk x1i1rx1s xjm9jq1 xg01cxk x47corl";
-const NATIVE_TRACK =
-  "x10l6tqk x10a8y8t x1y7jlrs x1sfur2x x1hmns74 x1cpjm7i xkxjkwq x5v36z6 x1ude1a9 x1gfq5ps x9msap3 x1j7mt0p x1p0n3jd x1pdaqjj xw9jt1u";
+
+// Gemeinsame Track-Klassen
+const NATIVE_TRACK_BASE =
+  "x10l6tqk x10a8y8t x1y7jlrs x1sfur2x x1hmns74 x1cpjm7i xkxjkwq x5v36z6 x1ude1a9 x1gfq5ps x9msap3 x1j7mt0p x1p0n3jd";
+
+// Zustandsklassen aus den nativen Toggles:
+// aktiv: x1pdaqjj xw9jt1u
+// inaktiv: xkci8vo x6efe8m
+const NATIVE_TRACK_ON = "x1pdaqjj xw9jt1u";
+const NATIVE_TRACK_OFF = "xkci8vo x6efe8m";
+
 const NATIVE_TITLE = "xdpxx8g";
 const NATIVE_DESCRIPTION = "x12avvyz x1fj9vlw xdpxx8g xylre3w x1npkx4u";
 
@@ -375,9 +384,8 @@ export default class Pr0AppSettings {
     this.syncNavigationState();
   }
 
-  // Baut den Toggle mit denselben Klassen wie die nativen pr0.app-Einstellungen.
-  // Wichtig: checked wird sowohl als Property als auch als Attribut gesetzt, weil das
-  // native CSS den Zustand über das Attribut bzw. :checked auswertet.
+  // Der visuelle Zustand wird über die nativen Track-Klassen gesteuert:
+  // aktiv = x1pdaqjj xw9jt1u, inaktiv = xkci8vo x6efe8m.
   private buildToggle(
     title: string,
     description: string,
@@ -400,27 +408,20 @@ export default class Pr0AppSettings {
     input.className = NATIVE_INPUT;
     input.type = "checkbox";
     input.checked = checked;
-    input.defaultChecked = checked;
-    if (checked) {
-      input.setAttribute("checked", "");
-    } else {
-      input.removeAttribute("checked");
-    }
     input.setAttribute("aria-checked", String(checked));
+
+    const track = document.createElement("span");
+    const applyTrackState = (value: boolean) => {
+      track.className = `${NATIVE_TRACK_BASE} ${value ? NATIVE_TRACK_ON : NATIVE_TRACK_OFF}`;
+    };
+    applyTrackState(checked);
 
     input.addEventListener("change", () => {
       const value = input.checked;
-      if (value) {
-        input.setAttribute("checked", "");
-      } else {
-        input.removeAttribute("checked");
-      }
       input.setAttribute("aria-checked", String(value));
+      applyTrackState(value);
       onChange(value);
     });
-
-    const track = document.createElement("span");
-    track.className = NATIVE_TRACK;
 
     inner.append(input, track);
     outer.append(inner);
