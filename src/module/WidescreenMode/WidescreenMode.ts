@@ -41,31 +41,30 @@ export default class WidescreenMode implements PoweruserModule {
     document.documentElement.classList.remove("p0w-widescreen");
   }
 
-  // ---- pr0.app ----
-
-  // Volllayout: Medienbereich nutzt den verfügbaren Platz, Kommentare stehen links und
-  // scrollen unabhängig. Mausrad auf dem Medium navigiert zum vorherigen/nächsten Post.
   private loadPr0App() {
+    console.log("[p0weruser] WidescreenMode geladen, enabled =", this.enabled);
+
     if (this.enabled) {
       this.enable();
+      console.log(
+        "[p0weruser] WidescreenMode Klasse gesetzt:",
+        document.documentElement.classList.contains("p0w-widescreen")
+      );
     }
     loadStyle(style);
 
     startLocationWatcher();
     window.addEventListener(LOCATION_CHANGE_EVENT, () => this.attachWheelHandler());
 
-    // Nach dem ersten Rendern und bei DOM-Änderungen erneut versuchen.
     const observer = new MutationObserver(() => this.attachWheelHandler());
     observer.observe(document.body, { childList: true, subtree: true });
 
     this.attachWheelHandler();
   }
 
-  // Hängt den Wheel-Handler an den Medienbereich der aktuellen Detailseite.
-  // Alte Handler werden entfernt, damit es nicht doppelt feuert.
   private attachWheelHandler() {
     if (this.wheelHandler !== null) {
-      document.removeEventListener("wheel", this.wheelHandler, { capture: true });
+      window.removeEventListener("wheel", this.wheelHandler, { capture: true });
       this.wheelHandler = null;
     }
 
@@ -78,18 +77,7 @@ export default class WidescreenMode implements PoweruserModule {
       return;
     }
 
-    const media = document.querySelector('div[data-item-section="media"]');
-    if (media === null) {
-      return;
-    }
-
     const handler = (e: WheelEvent) => {
-      // Nur reagieren, wenn das Wheel-Event im Medienbereich passiert.
-      const target = e.target as Element | null;
-      if (target === null || !media.contains(target)) {
-        return;
-      }
-
       const now = Date.now();
       if (now - this.lastWheel < 400) {
         e.preventDefault();
@@ -108,16 +96,16 @@ export default class WidescreenMode implements PoweruserModule {
       }
     };
 
-    document.addEventListener("wheel", handler, {
+    window.addEventListener("wheel", handler, {
       capture: true,
       passive: false,
     });
     this.wheelHandler = handler;
+
+    console.log("[p0weruser] WidescreenMode Wheel-Handler aktiv für Post", id);
   }
 
   getSettings() {
-    // Auf pr0.app gibt es vorerst nur An/Aus. Die alten Optionen (Grid, Spalten, Gap,
-    // Feed-Größe, Kommentare unter Medien, Post-Höhe) betreffen das alte Layout.
     if (isPr0App) {
       return [];
     }

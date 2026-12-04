@@ -1,5 +1,4 @@
 // WidescreenMode für pr0.app.
-// Die Regeln greifen nur, wenn das Userscript die Klasse auf <html> gesetzt hat.
 // Struktur (aus dem Snapshot):
 //   #item-display-<id>
 //     div[data-item-layout="modern"]
@@ -8,22 +7,19 @@
 //       div[data-item-section="comments"]
 
 html.p0w-widescreen {
-  // Kein Scrollen der ganzen Seite auf der Detailseite.
   body {
     overflow: hidden !important;
   }
 
-  // Das Item-Display wird zum zweispaltigen Layout.
   [id^="item-display-"] {
     display: grid !important;
     grid-template-columns: 380px 1fr !important;
     grid-template-rows: 1fr !important;
-    height: calc(100vh - 64px) !important; // Navbar-Höhe grob abziehen
+    height: calc(100vh - 64px) !important;
     width: 100% !important;
     overflow: hidden !important;
   }
 
-  // Kommentare links, mit eigenem Scroll.
   div[data-item-section="comments"] {
     grid-column: 1 !important;
     grid-row: 1 !important;
@@ -34,7 +30,6 @@ html.p0w-widescreen {
     padding-right: 8px !important;
   }
 
-  // Medium rechts, füllt den restlichen Platz.
   div[data-item-section="media"] {
     grid-column: 2 !important;
     grid-row: 1 !important;
@@ -46,7 +41,6 @@ html.p0w-widescreen {
     justify-content: center !important;
   }
 
-  // Meta (Benis, Favorit, Tags, Autor) bleibt unter dem Medium in der rechten Spalte.
   div[data-item-section="meta"] {
     grid-column: 2 !important;
     grid-row: 2 !important;
@@ -54,7 +48,6 @@ html.p0w-widescreen {
     overflow-y: auto !important;
   }
 
-  // Bild und Video füllen den Medienbereich, ohne die Seite höher zu machen.
   div[data-item-section="media"] img,
   div[data-item-section="media"] video {
     max-width: 100% !important;
@@ -64,7 +57,6 @@ html.p0w-widescreen {
     object-fit: contain !important;
   }
 
-  // Pfeil-Buttons bleiben sichtbar und klickbar.
   div[data-item-section="media"] a[title="Nächster Hochlad"],
   div[data-item-section="media"] a[title="Vorheriger Hochlad"] {
     z-index: 10 !important;
