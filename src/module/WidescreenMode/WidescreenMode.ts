@@ -17,6 +17,7 @@ export default class WidescreenMode implements PoweruserModule {
   private enabled = Settings.get("WidescreenMode.settings.enabled", false) as boolean;
 
   private lastWheel = 0;
+  private lastKey = 0;
   private frame: number | undefined;
 
   async load() {
@@ -58,8 +59,9 @@ export default class WidescreenMode implements PoweruserModule {
       subtree: true,
     });
 
-    // Einmalig registrieren. Der Handler prüft selbst, ob er reagieren soll.
+    // Einmalig registrieren. Die Handler prüfen selbst, ob sie reagieren sollen.
     window.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
+    window.addEventListener("keydown", this.onKeyDown, { capture: true });
 
     this.scheduleUpdate();
   }
@@ -102,6 +104,18 @@ export default class WidescreenMode implements PoweruserModule {
     set("--p0w-bg", bg);
   }
 
+  // Klickt den Pfeil-Link der Seite, damit React Router die Navigation übernimmt.
+  private navigate(direction: "next" | "previous") {
+    const title = direction === "next" ? "Nächster Hochlad" : "Vorheriger Hochlad";
+    const link =
+      document.querySelector<HTMLAnchorElement>(`[data-item-section="media"] a[title="${title}"]`) ??
+      document.querySelector<HTMLAnchorElement>(`a[title="${title}"]`);
+
+    if (link !== null) {
+      link.click();
+    }
+  }
+
   private onWheel = (e: WheelEvent) => {
     if (!this.enabled || e.ctrlKey || getItemIdFromLocation() === null) {
       return;
@@ -121,14 +135,49 @@ export default class WidescreenMode implements PoweruserModule {
     }
     this.lastWheel = now;
 
-    const title = e.deltaY > 0 ? "Nächster Hochlad" : "Vorheriger Hochlad";
-    const link =
-      document.querySelector<HTMLAnchorElement>(`[data-item-section="media"] a[title="${title}"]`) ??
-      document.querySelector<HTMLAnchorElement>(`a[title="${title}"]`);
+    // Mausrad hoch = nächster Hochlad, runter = vorheriger.
+    this.navigate(e.deltaY < 0 ? "next" : "previous");
+  };
 
-    if (link !== null) {
-      link.click();
+  // Bei Videos fangen die Pfeiltasten sonst das Spulen des Players ab.
+  // Bilder und GIFs behalten das Verhalten der Seite.
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (!this.enabled || getItemIdFromLocation() === null) {
+      return;
     }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") {
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+      return;
+    }
+
+    const target = e.target as HTMLElement | null;
+    if (
+      target !== null &&
+      (target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+    ) {
+      return;
+    }
+
+    const video = document.querySelector(
+      '[data-item-section="media"] video:not([style*="display: none"])'
+    );
+    if (video === null) {
+      return;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const now = Date.now();
+    if (now - this.lastKey < 150) {
+      return;
+    }
+    this.lastKey = now;
+
+    this.navigate(e.key === "ArrowRight" ? "next" : "previous");
   };
 
   getSettings() {
