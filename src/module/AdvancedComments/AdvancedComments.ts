@@ -182,7 +182,13 @@ export default class AdvancedComments implements PoweruserModule {
                 const collapseButton = article.closest('[id$="-replies"]')
                     ?.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
                 if (collapseButton !== null && collapseButton !== undefined) {
-                    collapseButton.style.backgroundColor = color;
+                    // Die Hintergrundfarbe wird von pr0.app über eine CSS-Variable gesteuert.
+                    // Wir setzen alle wahrscheinlichen Variablen, ohne die Klickfunktion zu ändern.
+                    collapseButton.style.setProperty('--xqkvyoa', color);
+                    collapseButton.style.setProperty('--x1tfv2gv', color);
+                    collapseButton.style.setProperty('--xcm4ovr', color);
+                    collapseButton.style.setProperty('--x1j4dyey', color);
+                    collapseButton.style.setProperty('background-color', color);
                 }
             }
 
