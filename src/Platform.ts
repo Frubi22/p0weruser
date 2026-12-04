@@ -20,4 +20,5 @@ export const PR0APP_SUPPORTED_MODULES: string[] = [
   "WidescreenMode",
   "AdvancedComments",
   "DefaultFilters",
+  "SelfmadeMod",
 ];
