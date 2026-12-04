@@ -14,7 +14,6 @@ import StatisticsLinkInNavbar from "./StatisticsInNavbar/StatisticsLinkInNavbar"
 import StyleCustomization from "./StyleCustomization/StyleCustomization";
 import ViewedPostsMarker from "./ViewedPostsMarker/ViewedPostsMarker";
 import WidescreenMode from "./WidescreenMode/WidescreenMode";
-import DownloadButton from "./DownloadButton/DownloadButton";
 
 export const modules: Record<PoweruserModuleId, () => PoweruserModule> = {
     'StyleCustomization': () => new StyleCustomization(),
@@ -32,5 +31,4 @@ export const modules: Record<PoweruserModuleId, () => PoweruserModule> = {
     'ViewedPostsMarker': () => new ViewedPostsMarker(),
     'NotificationCenter': () => new NotificationCenter(),
     'WidescreenMode': () => new WidescreenMode(),
-    "DownloadButton": () => new DownloadButton(),
 };

@@ -7,10 +7,14 @@ export default class AnonymousTitle implements PoweruserModule {
     readonly id = 'AnonymousTitle';
     readonly name = 'Anonymous Title';
     readonly description = 'Entfernt den Top Tag aus dem Titel oder wähle einen eigenen Titel.';
-    readonly customTitle = Settings.get('AnonymousTitle.settings.custom_title');
 
     private observer: MutationObserver | null = null;
     private originalTitle: string | null = null;
+
+    // Wird bei jedem Zugriff frisch gelesen, damit Änderungen in den Einstellungen sofort wirken.
+    get customTitle(): unknown {
+        return Settings.get('AnonymousTitle.settings.custom_title');
+    }
 
     async load() {
         if (isPr0App) {
@@ -18,6 +22,14 @@ export default class AnonymousTitle implements PoweruserModule {
             return;
         }
         this.addListeners();
+    }
+
+    async refresh() {
+        if (!isPr0App || this.observer === null) {
+            return;
+        }
+
+        this.applyOnPr0App();
     }
 
     async unload() {
@@ -40,13 +52,16 @@ export default class AnonymousTitle implements PoweruserModule {
         window.addEventListener('userSync', () => this.changeTitle());
     }
 
-    applyOnPr0App() {
-        const desired =
-            typeof this.customTitle === 'string' && this.customTitle
-                ? this.customTitle
-                : 'pr0.app – Die Datingplattform für Kellerkinder';
+    private getDesiredTitle(): string {
+        const custom = this.customTitle;
+        return typeof custom === 'string' && custom.trim() && custom !== 'true' && custom !== 'false'
+            ? custom.trim()
+            : 'pr0.app – Die Datingplattform für Kellerkinder';
+    }
 
+    applyOnPr0App() {
         const apply = () => {
+            const desired = this.getDesiredTitle();
             if (document.title !== desired) {
                 if (this.originalTitle === null) {
                     this.originalTitle = document.title;
@@ -67,8 +82,9 @@ export default class AnonymousTitle implements PoweruserModule {
     }
 
     changeTitle() {
-        if (typeof this.customTitle === "string" && this.customTitle) {
-            document.title = p.user.inboxCount > 0 ? '[' + p.user.inboxCount + '] ' + this.customTitle : this.customTitle;
+        const custom = this.customTitle;
+        if (typeof custom === "string" && custom) {
+            document.title = p.user.inboxCount > 0 ? '[' + p.user.inboxCount + '] ' + custom : custom;
         } else {
             document.title = `${p.user.inboxCount > 0 ? '[' + p.user.inboxCount + ']' : ''} pr0gramm.com – Die Datingplattform für Kellerkinder`;
         }

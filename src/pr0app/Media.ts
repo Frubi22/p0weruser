@@ -13,6 +13,29 @@ export type Pr0AppMedia = {
   isGif: boolean;
 };
 
+const parseSrcset = (srcset: string | null): string[] =>
+  (srcset ?? "")
+    .split(",")
+    .map((entry) => entry.trim().split(/\s+/)[0])
+    .filter(Boolean);
+
+// Alle denkbaren URLs eines Medien-Elements: currentSrc, src, srcset sowie <source>-Kinder.
+const candidateUrls = (el: HTMLImageElement | HTMLVideoElement): string[] => {
+  const urls: string[] = [el.currentSrc, el.src, ...parseSrcset(el.getAttribute("srcset"))];
+  el.querySelectorAll("source").forEach((source) => {
+    urls.push(source.src, ...parseSrcset(source.getAttribute("srcset")));
+  });
+
+  const picture = el.closest("picture");
+  if (picture !== null) {
+    picture.querySelectorAll("source").forEach((source) => {
+      urls.push(source.src, ...parseSrcset(source.getAttribute("srcset")));
+    });
+  }
+
+  return urls.filter((url): url is string => typeof url === "string" && url.length > 0);
+};
+
 // Sucht das größte sichtbare Bild/Video, dessen URL auf einem pr0.app-Medienhost liegt.
 export const findMedia = (): Pr0AppMedia | null => {
   let best: Pr0AppMedia | null = null;
@@ -22,9 +45,16 @@ export const findMedia = (): Pr0AppMedia | null => {
     document.querySelectorAll<HTMLImageElement | HTMLVideoElement>("img, video")
   );
   for (const el of elements) {
-    const source = el.querySelector("source");
-    const url = el.currentSrc || el.src || (source !== null ? source.src : "");
-    if (!url || !PR0APP_MEDIA_URL.test(url)) continue;
+    const url = candidateUrls(el)
+      .map((candidate) => {
+        try {
+          return new URL(candidate, window.location.href).href;
+        } catch {
+          return "";
+        }
+      })
+      .find((candidate) => PR0APP_MEDIA_URL.test(candidate));
+    if (!url) continue;
 
     const rect = el.getBoundingClientRect();
     const area = rect.width * rect.height;

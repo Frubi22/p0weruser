@@ -6,6 +6,7 @@ export type PoweruserModule = {
     readonly description: string;
     load(): Promise<void>;
     unload?(): Promise<void> | void;
+    refresh?(): Promise<void> | void;
     getSettings?: () => ModuleSetting[]
 };
 
