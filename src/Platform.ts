@@ -18,4 +18,6 @@ export const PR0APP_SUPPORTED_MODULES: string[] = [
   "BenisInNavbar",
   "ViewedPostsMarker",
   "WidescreenMode",
+  "AdvancedComments",
+  "DefaultFilters",
 ];

@@ -1,5 +1,7 @@
 import Settings from '@/core/Settings/Settings';
 import { ModuleSetting, PoweruserModule } from '@/types';
+import { isPr0App } from '@/Platform';
+import { LOCATION_CHANGE_EVENT, startLocationWatcher } from '@/pr0app/Router';
 
 type Filter = 'SFW' | 'NSFW' | 'NSFL';
 
@@ -64,6 +66,11 @@ export default class DefaultFilters implements PoweruserModule {
 
 
     async load() {
+        if (isPr0App) {
+            this.loadPr0App();
+            return;
+        }
+
         if (p.location === 'top' || p.location === 'new') {
             const filter = this.getFilter();
             if (filter) {
@@ -129,5 +136,130 @@ export default class DefaultFilters implements PoweruserModule {
         }
 
         return active_filters;
+    }
+
+    // ---- pr0.app ----
+
+    // Greift beim Aufruf von /top oder /new ohne Suchbegriff (auch nach der Weiterleitung von "/").
+    private loadPr0App() {
+        let previousPath = window.location.pathname;
+
+        if (this.applyPr0App()) {
+            return;
+        }
+
+        startLocationWatcher();
+        window.addEventListener(LOCATION_CHANGE_EVENT, () => {
+            const cameFromRoot = previousPath === '/';
+            previousPath = window.location.pathname;
+            if (cameFromRoot) {
+                this.applyPr0App();
+            }
+        });
+    }
+
+    private applyPr0App(): boolean {
+        const match = window.location.pathname.match(/^\/(top|new)\/?$/);
+        if (match === null) {
+            return false;
+        }
+
+        const filter = this.getPr0AppFilter();
+        console.log('[p0weruser] DefaultFilters: Seite =', match[1], ', Filter =', filter || '(keiner)');
+        if (!filter) {
+            return false;
+        }
+
+        // Schutz vor Umleitungsschleifen.
+        const key = 'p0w-defaultfilter-ts';
+        const last = Number(window.sessionStorage.getItem(key) || 0);
+        if (Date.now() - last < 3000) {
+            return false;
+        }
+        window.sessionStorage.setItem(key, String(Date.now()));
+
+        window.location.replace(`/${match[1]}/${encodeURIComponent(filter)}`);
+        return true;
+    }
+
+    private text(value: unknown): string {
+        if (typeof value !== 'string') {
+            return '';
+        }
+        const trimmed = value.trim();
+        return trimmed === 'true' || trimmed === 'false' ? '' : trimmed;
+    }
+
+    private getPr0AppFilter(): string {
+        const flags = this.getPr0AppFlags();
+        const selected: string[] = [];
+
+        if (flags.sfw && this.text(this.sfwFilter)) {
+            selected.push(this.text(this.sfwFilter));
+        }
+        if (flags.nsfw && this.text(this.nsfwFilter)) {
+            selected.push(this.text(this.nsfwFilter));
+        }
+        if (flags.nsfl && this.text(this.nsflFilter)) {
+            selected.push(this.text(this.nsflFilter));
+        }
+
+        if (selected.length === 0) {
+            return '';
+        }
+        return '!' + selected.map((filter) => `(${filter})`).join(' | ');
+    }
+
+    // Aktive Filter: bevorzugt aus localStorage (flags:current), sonst aus dem Text des Filter-Buttons.
+    private getPr0AppFlags(): { sfw: boolean; nsfw: boolean; nsfl: boolean } {
+        const result = { sfw: false, nsfw: false, nsfl: false };
+        const fromBits = (bits: number) => {
+            result.sfw = (bits & 1) !== 0;
+            result.nsfw = (bits & 2) !== 0;
+            result.nsfl = (bits & 4) !== 0;
+        };
+        const fromNames = (names: string[]) => {
+            const lower = names.map((n) => n.toLowerCase());
+            result.sfw = lower.includes('sfw');
+            result.nsfw = lower.includes('nsfw');
+            result.nsfl = lower.includes('nsfl');
+        };
+
+        const raw = window.localStorage.getItem('flags:current');
+        console.log('[p0weruser] DefaultFilters: flags:current =', raw);
+
+        if (raw !== null) {
+            try {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed === 'number') {
+                    fromBits(parsed);
+                } else if (typeof parsed === 'string' && /^\d+$/.test(parsed)) {
+                    fromBits(Number(parsed));
+                } else if (Array.isArray(parsed)) {
+                    fromNames(parsed.map(String));
+                } else if (parsed !== null && typeof parsed === 'object') {
+                    fromNames(Object.keys(parsed).filter((k) => (parsed as Record<string, unknown>)[k]));
+                } else if (typeof parsed === 'string') {
+                    fromNames(parsed.split(/[^a-zA-Z]+/).filter(Boolean));
+                }
+            } catch {
+                if (/^\d+$/.test(raw)) {
+                    fromBits(Number(raw));
+                } else {
+                    fromNames(raw.split(/[^a-zA-Z]+/).filter(Boolean));
+                }
+            }
+        }
+
+        if (result.sfw || result.nsfw || result.nsfl) {
+            return result;
+        }
+
+        // Fallback: Text des Filter-Buttons, z. B. "SFW".
+        const label = (document.querySelector('button[title="Filter"]')?.textContent ?? '').toLowerCase();
+        result.nsfw = /\bnsfw\b/.test(label);
+        result.nsfl = /\bnsfl\b/.test(label);
+        result.sfw = /\bsfw\b/.test(label);
+        return result;
     }
 }
