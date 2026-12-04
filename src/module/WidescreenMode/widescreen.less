@@ -1,0 +1,33 @@
+// WidescreenMode für pr0.app.
+// Die Regeln greifen nur, wenn das Userscript die Klasse auf <html> gesetzt hat.
+// Bewusst grob gehalten: Der Feed wird breiter, der Medienbereich auf der Detailseite ebenfalls,
+// die Kommentare bleiben in einer lesbaren Spalte.
+
+html.p0w-widescreen {
+  // Feed: mehr Platz für die Kacheln.
+  [data-site-layout="modern"] {
+    // Der zentrale Inhaltsbereich wird breiter.
+    main,
+    [role="main"] {
+      max-width: 1800px !important;
+      width: 100% !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
+    }
+  }
+
+  // Detailseite: Das Medium bekommt mehr Platz, die Kommentare bleiben schmal.
+  [data-site-layout="modern"] {
+    // Große Bilder/Videos auf der Detailseite dürfen breiter werden.
+    img[src*="img.pr0.app"],
+    img[src*="full.pr0.app"],
+    video[src*="vid"] {
+      max-width: 100% !important;
+    }
+
+    // Der Kommentarbereich bleibt lesbar und wird nicht über die ganze Breite gezogen.
+    article {
+      max-width: 1100px !important;
+    }
+  }
+}
