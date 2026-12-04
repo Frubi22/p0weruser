@@ -15,6 +15,7 @@ const STYLE = `
 #p0w-settings-panel .p0w-setting-text{flex:1}
 #p0w-settings-panel .p0w-setting-title{display:block;font-weight:600}
 #p0w-settings-panel .p0w-setting-description{display:block;margin-top:3px;color:rgba(255,255,255,.6);font-size:13px;line-height:1.45}
+#p0w-settings-panel .p0w-more{margin:16px 0 4px;color:rgba(255,255,255,.55);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 #p0w-settings-panel .p0w-toggle{position:relative;display:inline-flex;flex:0 0 auto;width:44px;height:24px;cursor:pointer}
 #p0w-settings-panel .p0w-toggle input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 #p0w-settings-panel .p0w-toggle-track{position:absolute;inset:0;border-radius:999px;background:#3a3a3c;transition:background .18s ease}
@@ -44,7 +45,7 @@ export default class Pr0AppSettings {
     this.injectSettingsNavigation();
 
     if (location.hash === "#p0weruser") {
-      this.openSettingsPanel();
+      this.openSettingsPanelWhenReady();
     }
   }
 
@@ -86,6 +87,22 @@ export default class Pr0AppSettings {
 
   private isActive(module: PoweruserModule): boolean {
     return this.activeIds.includes(module.id);
+  }
+
+  // Bei F5 mit #p0weruser ist das Einstellungslayout beim Skriptstart möglicherweise noch
+  // nicht gerendert. Deshalb wird das Öffnen wiederholt, bis die Struktur vorhanden ist.
+  private openSettingsPanelWhenReady(attempt = 0) {
+    const layout = this.getSettingsLayout();
+    const content = layout === null ? null : this.getSettingsContent(layout);
+
+    if (layout !== null && content !== null) {
+      this.openSettingsPanel();
+      return;
+    }
+
+    if (attempt < 30) {
+      window.setTimeout(() => this.openSettingsPanelWhenReady(attempt + 1), 200);
+    }
   }
 
   private injectSettingsNavigation() {
@@ -232,23 +249,19 @@ export default class Pr0AppSettings {
 
     box.append(toggle);
 
-    // Nur wirklich zusätzliche Einstellungen anzeigen. AdvancedComments hat derzeit keine,
-    // weil der Modul-Toggle bereits die Kommentarfarben steuert.
-    if (module.id === "DefaultFilters" && this.isActive(module)) {
-      const filters = [
-        { id: "sfw_filter", title: "SFW Filter" },
-        { id: "nsfw_filter", title: "NSFW Filter" },
-        { id: "nsfl_filter", title: "NSFL Filter" },
-      ];
+    const hasAdditionalSettings =
+      this.isActive(module) &&
+      typeof module.getSettings === "function" &&
+      module.getSettings().length > 0;
 
-      for (const filter of filters) {
-        box.append(
-          this.buildTextSetting(
-            `DefaultFilter.settings.${filter.id}`,
-            filter.title,
-            "Standardfilter für diesen Bereich (ohne führendes !)."
-          )
-        );
+    if (hasAdditionalSettings) {
+      const clue = document.createElement("div");
+      clue.className = "p0w-more";
+      clue.textContent = "Weitere Einstellungen";
+      box.append(clue);
+
+      for (const setting of module.getSettings()) {
+        box.append(this.buildSetting(module, setting));
       }
     }
 
@@ -328,32 +341,46 @@ export default class Pr0AppSettings {
     return row;
   }
 
-  private buildTextSetting(
-    key: string,
-    title: string,
-    description: string
+  private buildSetting(
+    module: PoweruserModule,
+    setting: { id: string; title: string; description: string; type: string }
   ): HTMLElement {
-    const row = document.createElement("div");
-    row.className = "p0w-setting";
+    const key = `${module.id}.settings.${setting.id}`;
+    const current = Settings.get(key);
 
-    const text = document.createElement("div");
-    text.className = "p0w-setting-text";
-    const titleElement = document.createElement("span");
-    titleElement.className = "p0w-setting-title";
-    titleElement.textContent = title;
-    const descriptionElement = document.createElement("span");
-    descriptionElement.className = "p0w-setting-description";
-    descriptionElement.textContent = description;
-    text.append(titleElement, descriptionElement);
+    if (setting.type === "text" || setting.type === "number") {
+      const row = document.createElement("div");
+      row.className = "p0w-setting";
 
-    const input = document.createElement("input");
-    input.type = "text";
-    input.value = String(Settings.get(key, ""));
-    input.addEventListener("change", () => {
-      Settings.set(key, input.value);
-    });
+      const text = document.createElement("div");
+      text.className = "p0w-setting-text";
+      const title = document.createElement("span");
+      title.className = "p0w-setting-title";
+      title.textContent = stripTags(setting.title);
+      const description = document.createElement("span");
+      description.className = "p0w-setting-description";
+      description.innerHTML = setting.description;
+      text.append(title, description);
 
-    row.append(text, input);
-    return row;
+      const input = document.createElement("input");
+      input.type = setting.type;
+      input.value = current === true ? (setting.type === "number" ? "1" : "") : String(current);
+      input.addEventListener("change", () => {
+        const value = setting.type === "number"
+          ? String(Number(input.value) || 1)
+          : input.value;
+        Settings.set(key, value);
+      });
+
+      row.append(text, input);
+      return row;
+    }
+
+    return this.buildToggle(
+      stripTags(setting.title),
+      stripTags(setting.description),
+      Boolean(current),
+      (checked) => Settings.set(key, String(checked))
+    );
   }
 }
