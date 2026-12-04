@@ -12,21 +12,17 @@ const PR0APP_COLORS = [
     '#bfbc06', '#008fff', '#ff0082', '#ee2e2e', '#f7ea19',
 ];
 
+// Der graue Balken von pr0.app sitzt am ersten Kind des BorderCollapsible-Containers.
+// Wir setzen daher eine CSS-Variable auf diesem Container und überschreiben die Farbe
+// des vorhandenen Balkens, statt einen zweiten Balken hinzuzufügen.
 const PR0APP_STYLE = `
-[data-item-section="comments"] article[data-p0w-color] {
-    position: relative;
+[data-item-section="comments"] [data-p0w-color] > div:first-child {
+    --p0w-comment-color: currentColor;
 }
-[data-item-section="comments"] article[data-p0w-color]::before {
-    content: '';
-    position: absolute;
-    left: -4px;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    border-radius: 1px;
-    pointer-events: none;
+[data-item-section="comments"] [data-p0w-color] > div:first-child > div:first-child {
+    border-left-color: var(--p0w-comment-color) !important;
 }
-${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] article[data-p0w-color="${i + 1}"]::before { background: ${color}; }`).join('\n')}
+${PR0APP_COLORS.map((color, i) => `[data-item-section="comments"] [data-p0w-color="${i + 1}"] > div:first-child { --p0w-comment-color: ${color}; }`).join('\n')}
 [data-item-section="comments"] article[data-p0w-own] [data-sentry-component="MessageText"] {
     border: 1px solid #ee4d2e;
     border-radius: 4px;
