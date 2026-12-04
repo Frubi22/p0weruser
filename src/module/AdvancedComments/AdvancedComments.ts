@@ -159,32 +159,40 @@ export default class AdvancedComments implements PoweruserModule {
 
         const colorsEnabled = this.isDisplayColorsEnabled !== false && this.isDisplayColorsEnabled !== 'false';
         const articles = Array.from(section.querySelectorAll<HTMLElement>('article'));
-        const lastAtDepth: HTMLElement[] = [];
 
         for (const article of articles) {
+            // Ermittle die unmittelbare Elternkette: article -> replies -> article -> replies -> ...
             let depth = 0;
-            let node = article.parentElement;
-            while (node !== null && node !== section) {
-                // Antworten liegen in Containern, deren ID auf "-replies" endet.
-                if (node.id?.endsWith('-replies')) {
-                    depth++;
+            let current = article;
+            let collapseButton: HTMLButtonElement | null = null;
+
+            while (true) {
+                const replies = current.closest<HTMLElement>('[id$="-replies"]');
+                if (replies === null || replies === undefined) {
+                    break;
                 }
-                node = node.parentElement;
+
+                const button = replies.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
+                if (button !== null && button !== undefined) {
+                    collapseButton = button;
+                }
+
+                depth++;
+
+                // Der übergeordnete Kommentar liegt direkt vor dem Antworten-Container.
+                const parentArticle = replies.previousElementSibling;
+                if (parentArticle === null || parentArticle.tagName !== 'ARTICLE') {
+                    break;
+                }
+                current = parentArticle as HTMLElement;
             }
 
-            const parent = depth > 0 ? lastAtDepth[depth - 1] ?? null : null;
-            lastAtDepth[depth] = article;
-            lastAtDepth.length = depth + 1;
+            const parent = depth > 0 ? this.findParentArticle(article) : null;
 
-            // Kommentarfarben: Der klickbare graue Balken ist der Einklapp-Button.
-            // Seine Hintergrundfarbe wird direkt gesetzt; die Variable steuert nur den Standardwert.
-            if (colorsEnabled && depth > 0) {
+            // Kommentarfarben: Den klickbaren grauen Balken des unmittelbaren Eltern-Kommentars einfärben.
+            if (colorsEnabled && depth > 0 && collapseButton !== null) {
                 const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
-                const replies = article.closest('[id$="-replies"]');
-                const collapseButton = replies?.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
-                if (collapseButton !== null && collapseButton !== undefined) {
-                    collapseButton.style.backgroundColor = color;
-                }
+                collapseButton.style.backgroundColor = color;
             }
 
             // Eigene Kommentare: Rahmen statt roter Schrift.
@@ -198,6 +206,16 @@ export default class AdvancedComments implements PoweruserModule {
             // Sprung zum Eltern-Kommentar
             this.syncParentButton(article, parent);
         }
+    }
+
+    private findParentArticle(article: HTMLElement): HTMLElement | null {
+        const replies = article.closest<HTMLElement>('[id$="-replies"]');
+        if (replies === null || replies === undefined) {
+            return null;
+        }
+
+        const parent = replies.previousElementSibling;
+        return parent !== null && parent.tagName === 'ARTICLE' ? parent as HTMLElement : null;
     }
 
     private syncParentButton(article: HTMLElement, parent: HTMLElement | null) {
