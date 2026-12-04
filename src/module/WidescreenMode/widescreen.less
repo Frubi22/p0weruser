@@ -91,9 +91,10 @@ html.p0w-widescreen {
     object-fit: contain !important;
   }
 
-  // Pfeile bleiben über dem Medium klickbar.
+  // Pfeile liegen über Bild und Video-Player und bleiben klickbar.
   [data-item-section="media"] a[title="Nächster Hochlad"],
   [data-item-section="media"] a[title="Vorheriger Hochlad"] {
-    z-index: 10 !important;
+    z-index: 1000 !important;
+    pointer-events: auto !important;
   }
 }
