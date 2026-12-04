@@ -22,6 +22,9 @@ const PR0APP_STYLE = `
 [data-item-section="comments"] article[data-p0w-flash] { outline: 2px solid #ee4d2e; outline-offset: -2px; }
 button[data-p0w-up] { background: none; border: 0; color: inherit; cursor: pointer; opacity: .7; padding: 0 6px; font: inherit; }
 button[data-p0w-up]:hover { opacity: 1; }
+[data-item-section="comments"] [data-p0w-color] button[title*="einklappen"] {
+    background-color: var(--p0w-comment-color) !important;
+}
 `;
 
 export default class AdvancedComments implements PoweruserModule {
@@ -176,14 +179,13 @@ export default class AdvancedComments implements PoweruserModule {
             lastAtDepth[depth] = article;
             lastAtDepth.length = depth + 1;
 
-            // Kommentarfarben: Der klickbare graue Balken ist der Einklapp-Button.
-            // Seine Hintergrundfarbe wird direkt gesetzt; die Variable steuert nur den Standardwert.
+            // Kommentarfarben: Farbe am stabilen Antworten-Container setzen, nicht am React-Button.
             if (colorsEnabled && depth > 0) {
-                const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
-                const replies = article.closest('[id$="-replies"]');
-                const collapseButton = replies?.querySelector<HTMLButtonElement>('button[title*="einklappen"]');
-                if (collapseButton !== null && collapseButton !== undefined) {
-                    collapseButton.style.backgroundColor = color;
+                const replies = article.closest<HTMLElement>('[id$="-replies"]');
+                if (replies !== null && replies !== undefined) {
+                    const color = PR0APP_COLORS[(depth - 1) % PR0APP_COLORS.length];
+                    replies.style.setProperty('--p0w-comment-color', color);
+                    replies.setAttribute('data-p0w-color', '');
                 }
             }
 
