@@ -1,7 +1,7 @@
 import Settings from "@/core/Settings/Settings";
 import { PoweruserModule } from "@/types";
 
-const VERSION = "3.1.2";
+const VERSION = "3.1.3";
 
 const stripTags = (html: string): string =>
   new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
@@ -561,7 +561,6 @@ export default class Pr0AppSettings {
     return row;
   }
 
-  // Blacklist als Tag-Liste: bestehende Wörter als Chips, neue per Eingabe hinzufügen.
   private buildTagSetting(extra: ExtraSetting, module: PoweruserModule): HTMLElement {
     const wrapper = document.createElement("div");
 

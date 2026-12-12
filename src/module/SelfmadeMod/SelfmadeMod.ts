@@ -12,6 +12,7 @@ const STYLE_ID = 'p0w-selfmademod-style';
 const BADGE_ID = 'p0w-selfmademod-badge';
 const ORIGINAL_ATTRIBUTE = 'data-p0w-original';
 const BLOCKED_ATTRIBUTE = 'data-p0w-blocked';
+const EXPANDED_ATTRIBUTE = 'data-p0w-expanded';
 const COLLAPSED_ATTRIBUTE = 'data-p0w-collapsed';
 
 const PR0APP_STYLE = `
@@ -29,7 +30,7 @@ const PR0APP_STYLE = `
   cursor: pointer;
 }
 [data-item-section="comments"] [${BLOCKED_ATTRIBUTE}="true"]:hover {
-  opacity: 1;
+  opacity: .75;
 }
 [data-item-section="comments"] [${COLLAPSED_ATTRIBUTE}="true"] {
   cursor: pointer;
@@ -189,6 +190,7 @@ export default class SelfmadeMod implements PoweruserModule {
         element.onclick = null;
         element.removeAttribute(ORIGINAL_ATTRIBUTE);
         element.removeAttribute(BLOCKED_ATTRIBUTE);
+        element.removeAttribute(EXPANDED_ATTRIBUTE);
         element.removeAttribute(COLLAPSED_ATTRIBUTE);
       });
   }
@@ -232,7 +234,7 @@ export default class SelfmadeMod implements PoweruserModule {
       {
         id: 'comment_blacklist',
         title: 'Kommentar-Blacklist',
-        description: 'Wörter, kommasepariert. Groß- und Kleinschreibung wird ignoriert.',
+        description: 'Wörter, die Kommentare blockieren. Groß- und Kleinschreibung wird ignoriert.',
         type: 'text',
         display: 'tags',
       },
@@ -424,8 +426,10 @@ export default class SelfmadeMod implements PoweruserModule {
     }
   }
 
+  // Blockiert bleibt markiert; beim Aufklappen wird nur der Inhalt ersetzt, die graue Darstellung bleibt.
   private showBlockedMessage(message: HTMLElement, replacement: string) {
     message.setAttribute(BLOCKED_ATTRIBUTE, 'true');
+    message.removeAttribute(EXPANDED_ATTRIBUTE);
     message.textContent = replacement;
 
     message.onclick = () => {
@@ -434,12 +438,12 @@ export default class SelfmadeMod implements PoweruserModule {
         return;
       }
 
-      if (message.getAttribute(BLOCKED_ATTRIBUTE) === 'true') {
-        message.innerHTML = original;
-        message.removeAttribute(BLOCKED_ATTRIBUTE);
-      } else {
+      if (message.getAttribute(EXPANDED_ATTRIBUTE) === 'true') {
         message.textContent = replacement;
-        message.setAttribute(BLOCKED_ATTRIBUTE, 'true');
+        message.removeAttribute(EXPANDED_ATTRIBUTE);
+      } else {
+        message.innerHTML = original;
+        message.setAttribute(EXPANDED_ATTRIBUTE, 'true');
       }
     };
   }
