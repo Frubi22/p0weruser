@@ -68,7 +68,6 @@ const list = (key: string): string[] => {
     .filter(Boolean);
 };
 
-// Normalisiert beliebige CSS-Farben (rgb, rgba, color(), oklch ...) über ein Canvas zu [r, g, b].
 let colorContext: CanvasRenderingContext2D | null = null;
 const toRgb = (value: string): [number, number, number] | null => {
   if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') {
@@ -108,7 +107,6 @@ const hexToRgb = (hex: string): [number, number, number] => {
 const distance = (a: [number, number, number], b: [number, number, number]): number =>
   Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
 
-// Groß-/Kleinschreibung der Rangnamen ist egal; mehrere Wörter (z. B. "Edler Spender") funktionieren.
 const selectedRankColors = (key: string): [number, number, number][] => {
   const selected = list(key);
   return RANKS
@@ -154,7 +152,6 @@ export default class SelfmadeMod implements PoweruserModule {
   }
 
   async refresh() {
-    // Bereits veränderte Kommentare zurücksetzen, damit geänderte Einstellungen neu greifen.
     this.restoreComments();
     this.process();
   }
@@ -237,6 +234,7 @@ export default class SelfmadeMod implements PoweruserModule {
         title: 'Kommentar-Blacklist',
         description: 'Wörter, kommasepariert. Groß- und Kleinschreibung wird ignoriert.',
         type: 'text',
+        display: 'tags',
       },
       {
         id: 'collapse_after_chars',
@@ -348,7 +346,6 @@ export default class SelfmadeMod implements PoweruserModule {
     return minus === 0 ? plus : plus / minus;
   }
 
-  // Der Rang-Punkt liegt je nach Variante auf ::after oder ::before des Namens-Links.
   private hasBlockedRankColor(link: HTMLAnchorElement, blocked: [number, number, number][]): boolean {
     if (blocked.length === 0) {
       return false;

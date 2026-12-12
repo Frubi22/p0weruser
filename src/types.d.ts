@@ -19,6 +19,7 @@ export type ModuleSetting = {
     type: ModuleSettingType;
     options?: string[];
     optionColors?: Record<string, string>;
+    display?: 'tags';
 };
 
 export type FlagName = 'sfw' | 'nsfw' | 'nsfl' | 'nsfp' | 'pol';
@@ -100,7 +101,6 @@ export type User = {
   admin: boolean;
   id: string | undefined;
   flags: number;
-  name: string;
   inboxCount: number;
   setInboxLink: (inbox: any) => any;
 };

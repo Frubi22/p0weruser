@@ -1,7 +1,7 @@
 import Settings from "@/core/Settings/Settings";
 import { PoweruserModule } from "@/types";
 
-const VERSION = "3.1.1";
+const VERSION = "3.1.2";
 
 const stripTags = (html: string): string =>
   new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
@@ -38,6 +38,11 @@ const STYLE = `
 #p0w-settings-panel input[type=text]{width:100%;max-width:420px;padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:inherit}
 #p0w-settings-panel .p0w-rank-options{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #p0w-settings-panel .p0w-rank-button{padding:5px 12px;border-radius:999px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
+#p0w-settings-panel .p0w-tag-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:26px}
+#p0w-settings-panel .p0w-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 8px 4px 10px;border-radius:4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:12px;line-height:1.2}
+#p0w-settings-panel .p0w-tag-remove{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border:0;border-radius:3px;background:transparent;color:inherit;cursor:pointer;opacity:.6;font-size:14px;line-height:1}
+#p0w-settings-panel .p0w-tag-remove:hover{opacity:1;background:rgba(255,255,255,.12)}
+#p0w-settings-panel .p0w-tag-input{margin-top:8px!important;max-width:260px!important}
 `;
 
 type ExtraSetting = {
@@ -46,6 +51,7 @@ type ExtraSetting = {
   description: string;
   options?: string[];
   optionColors?: Record<string, string>;
+  display?: "tags";
 };
 
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -53,7 +59,6 @@ const hexToRgb = (hex: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-// Wählt schwarzen oder weißen Text je nach Helligkeit der Hintergrundfarbe.
 const contrastColor = ([r, g, b]: [number, number, number]): string =>
   (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#111" : "#fff";
 
@@ -105,6 +110,7 @@ export default class Pr0AppSettings {
         description: stripTags(setting.description),
         options: setting.options,
         optionColors: setting.optionColors,
+        display: setting.display,
       }));
   }
 
@@ -454,7 +460,6 @@ export default class Pr0AppSettings {
     return row;
   }
 
-  // Rang-Buttons: ausgewählt = volle Rangfarbe, nicht ausgewählt = blasse Rangfarbe.
   private styleRankButton(button: HTMLButtonElement, color: string | undefined, selected: boolean) {
     button.dataset.active = String(selected);
 
@@ -536,6 +541,8 @@ export default class Pr0AppSettings {
       }
 
       text.append(options);
+    } else if (extra.display === "tags") {
+      text.append(this.buildTagSetting(extra, module));
     } else {
       const input = document.createElement("input");
       input.type = "text";
@@ -552,5 +559,91 @@ export default class Pr0AppSettings {
 
     row.append(text);
     return row;
+  }
+
+  // Blacklist als Tag-Liste: bestehende Wörter als Chips, neue per Eingabe hinzufügen.
+  private buildTagSetting(extra: ExtraSetting, module: PoweruserModule): HTMLElement {
+    const wrapper = document.createElement("div");
+
+    const current = () => {
+      const raw = Settings.get(extra.key);
+      if (raw === true || raw === false || raw === undefined || raw === null) {
+        return [] as string[];
+      }
+      return String(raw)
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+    };
+
+    const save = (values: string[]) => {
+      Settings.set(extra.key, values.join(", "));
+      void module.refresh?.();
+    };
+
+    const list = document.createElement("div");
+    list.className = "p0w-tag-list";
+
+    const render = () => {
+      list.replaceChildren();
+
+      const values = current();
+      if (values.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "p0w-setting-description";
+        empty.textContent = "Noch keine Wörter blockiert.";
+        list.append(empty);
+        return;
+      }
+
+      for (const value of values) {
+        const tag = document.createElement("span");
+        tag.className = "p0w-tag";
+
+        const label = document.createElement("span");
+        label.textContent = value;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "p0w-tag-remove";
+        remove.textContent = "\u00d7";
+        remove.title = `"${value}" entfernen`;
+        remove.setAttribute("aria-label", `"${value}" entfernen`);
+        remove.addEventListener("click", () => {
+          save(current().filter((word) => word !== value));
+          render();
+        });
+
+        tag.append(label, remove);
+        list.append(tag);
+      }
+    };
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "p0w-tag-input";
+    input.placeholder = "Wort hinzufügen und Enter drücken";
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") {
+        return;
+      }
+
+      event.preventDefault();
+      const value = input.value.trim();
+      if (value === "") {
+        return;
+      }
+
+      const values = current();
+      if (!values.some((word) => word.toLowerCase() === value.toLowerCase())) {
+        save([...values, value]);
+      }
+      input.value = "";
+      render();
+    });
+
+    render();
+    wrapper.append(list, input);
+    return wrapper;
   }
 }
