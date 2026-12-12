@@ -1,10 +1,11 @@
 import Settings from "@/core/Settings/Settings";
 import { PoweruserModule } from "@/types";
 
+const VERSION = "3.1.0";
+
 const stripTags = (html: string): string =>
   new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
-// Klassen der nativen pr0.app-Toggles (ToggleSwitchWithSaveIndicator).
 const NATIVE_ROW = "x78zum5 x6s0dn4";
 const NATIVE_LABEL =
   "x1n2onr6 xuhn19z xdwjn22 x1bbhuir x1hzz0wf x1t137rt x1xxhg8u x1uczgqu xdavxqc x1951n4w x1ypdohk xrvj5dj x1pmbctz x6s0dn4 x1qqimka xwjhlje x1i10hfl";
@@ -35,9 +36,18 @@ const STYLE = `
 #p0w-settings-panel .p0w-chevron:disabled{opacity:.25;cursor:default}
 #p0w-settings-panel .p0w-nested{margin:4px 0 8px 36px;padding:4px 16px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
 #p0w-settings-panel input[type=text]{width:100%;max-width:420px;padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:inherit}
+#p0w-settings-panel .p0w-rank-options{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#p0w-settings-panel .p0w-rank-button{padding:5px 10px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:12px;cursor:pointer;opacity:.75}
+#p0w-settings-panel .p0w-rank-button:hover{opacity:1;background:rgba(255,255,255,.08)}
+#p0w-settings-panel .p0w-rank-button[data-active="true"]{background:var(--p0w-accent,#ee4d2e);border-color:transparent;color:#fff;opacity:1}
 `;
 
-type ExtraSetting = { key: string; title: string; description: string };
+type ExtraSetting = {
+  key: string;
+  title: string;
+  description: string;
+  options?: string[];
+};
 
 export default class Pr0AppSettings {
   private readonly modules: PoweruserModule[];
@@ -85,6 +95,7 @@ export default class Pr0AppSettings {
         key: `${module.id}.settings.${setting.id}`,
         title: stripTags(setting.title),
         description: stripTags(setting.description),
+        options: setting.options,
       }));
   }
 
@@ -263,11 +274,11 @@ export default class Pr0AppSettings {
     panel.id = "p0w-settings-panel";
 
     const title = document.createElement("h2");
-    title.textContent = "P0weruser";
+    title.textContent = `P0weruser v${VERSION}`;
 
     const note = document.createElement("p");
     note.className = "p0w-note";
-    note.textContent = "Einstellungen werden sofort gespeichert.";
+    note.textContent = `Version ${VERSION} · Einstellungen werden sofort gespeichert.`;
 
     panel.append(title, note);
 
@@ -447,17 +458,54 @@ export default class Pr0AppSettings {
     description.className = "p0w-setting-description";
     description.textContent = extra.description;
 
-    const input = document.createElement("input");
-    input.type = "text";
-    const current = Settings.get(extra.key);
-    input.value = current === true || current === false ? "" : String(current);
-    input.style.marginTop = "8px";
-    input.addEventListener("change", () => {
-      Settings.set(extra.key, input.value);
-      void module.refresh?.();
-    });
+    text.append(title, description);
 
-    text.append(title, description, input);
+    if (extra.options !== undefined && extra.options.length > 0) {
+      const options = document.createElement("div");
+      options.className = "p0w-rank-options";
+
+      const current = () =>
+        String(Settings.get(extra.key) ?? "")
+          .split(",")
+          .map((value) => value.trim().toLowerCase())
+          .filter(Boolean);
+
+      for (const option of extra.options) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "p0w-rank-button";
+        button.textContent = option;
+        button.dataset.active = String(current().includes(option.toLowerCase()));
+
+        button.addEventListener("click", () => {
+          const values = current();
+          const next = values.includes(option.toLowerCase())
+            ? values.filter((value) => value !== option.toLowerCase())
+            : [...values, option.toLowerCase()];
+
+          Settings.set(extra.key, next.join(", "));
+          button.dataset.active = String(next.includes(option.toLowerCase()));
+          void module.refresh?.();
+        });
+
+        options.append(button);
+      }
+
+      text.append(options);
+    } else {
+      const input = document.createElement("input");
+      input.type = "text";
+      const current = Settings.get(extra.key);
+      input.value = current === true || current === false ? "" : String(current);
+      input.style.marginTop = "8px";
+      input.addEventListener("change", () => {
+        Settings.set(extra.key, input.value);
+        void module.refresh?.();
+      });
+
+      text.append(input);
+    }
+
     row.append(text);
     return row;
   }

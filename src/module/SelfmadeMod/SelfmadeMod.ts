@@ -36,8 +36,6 @@ const PR0APP_STYLE = `
 }
 `;
 
-// Ränge werden auf pr0.app über die Farbe des Punkts nach dem Nutzernamen erkannt.
-// Gleichfarbige Ränge lassen sich technisch nicht voneinander unterscheiden.
 const RANK_COLORS: Record<string, string> = {
   'Neuschwuchtel': '#e108e9',
   'Mittelaltschwuchtel': '#addc8d',
@@ -115,6 +113,10 @@ export default class SelfmadeMod implements PoweruserModule {
     this.ensureStyle();
     this.process();
     this.schedule();
+  }
+
+  async refresh() {
+    this.process();
   }
 
   async unload() {
@@ -372,7 +374,6 @@ export default class SelfmadeMod implements PoweruserModule {
     }
   }
 
-  // Blockierte Kommentare lassen sich per Klick aus- und wieder einklappen.
   private showBlockedMessage(message: HTMLElement, replacement: string) {
     message.setAttribute(BLOCKED_ATTRIBUTE, 'true');
     message.textContent = replacement;
@@ -393,7 +394,6 @@ export default class SelfmadeMod implements PoweruserModule {
     };
   }
 
-  // Gekürzte Kommentare lassen sich per Klick aus- und wieder einklappen.
   private showCollapsedMessage(message: HTMLElement, originalText: string, limit: number) {
     message.setAttribute(COLLAPSED_ATTRIBUTE, 'true');
     message.textContent = `${originalText.slice(0, limit)}…\n[Kommentar zu lang, klicken zum Anzeigen]`;
