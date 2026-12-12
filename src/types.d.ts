@@ -17,6 +17,7 @@ export type ModuleSetting = {
     title: string;
     description: string;
     type: ModuleSettingType;
+    options?: string[];
 };
 
 export type FlagName = 'sfw' | 'nsfw' | 'nsfl' | 'nsfp' | 'pol';
