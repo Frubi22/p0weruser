@@ -56,27 +56,65 @@ const num = (key: string): number => {
   return Number.isFinite(value) ? value : 0;
 };
 
-const list = (key: string): string[] =>
-  String(Settings.get(key) ?? '')
+const list = (key: string): string[] => {
+  const raw = Settings.get(key);
+  if (raw === true || raw === false || raw === undefined || raw === null) {
+    return [];
+  }
+
+  return String(raw)
     .split(',')
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
-
-const rgbToHex = (value: string): string => {
-  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
-  if (match === null) {
-    return value.toLowerCase();
-  }
-
-  const hex = (part: string) => Number(part).toString(16).padStart(2, '0');
-  return `#${hex(match[1])}${hex(match[2])}${hex(match[3])}`;
 };
 
-const rankColors = (key: string): string[] =>
-  list(key)
-    .map((rank) => RANK_COLORS[rank.charAt(0).toUpperCase() + rank.slice(1)])
-    .filter((color): color is string => typeof color === 'string')
-    .map((color) => color.toLowerCase());
+// Normalisiert beliebige CSS-Farben (rgb, rgba, color(), oklch ...) über ein Canvas zu [r, g, b].
+let colorContext: CanvasRenderingContext2D | null = null;
+const toRgb = (value: string): [number, number, number] | null => {
+  if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') {
+    return null;
+  }
+
+  if (colorContext === null) {
+    colorContext = document.createElement('canvas').getContext('2d');
+  }
+  if (colorContext === null) {
+    return null;
+  }
+
+  colorContext.fillStyle = '#000000';
+  colorContext.fillStyle = value;
+  const normalized = String(colorContext.fillStyle);
+
+  const hex = normalized.match(/^#([0-9a-f]{6})$/i);
+  if (hex !== null) {
+    const n = parseInt(hex[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  const rgb = normalized.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (rgb !== null) {
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  }
+
+  return null;
+};
+
+const hexToRgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+const distance = (a: [number, number, number], b: [number, number, number]): number =>
+  Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+
+// Groß-/Kleinschreibung der Rangnamen ist egal; mehrere Wörter (z. B. "Edler Spender") funktionieren.
+const selectedRankColors = (key: string): [number, number, number][] => {
+  const selected = list(key);
+  return RANKS
+    .filter((rank) => selected.includes(rank.toLowerCase()))
+    .map((rank) => hexToRgb(RANK_COLORS[rank]));
+};
 
 export default class SelfmadeMod implements PoweruserModule {
   readonly id = 'SelfmadeMod';
@@ -116,6 +154,8 @@ export default class SelfmadeMod implements PoweruserModule {
   }
 
   async refresh() {
+    // Bereits veränderte Kommentare zurücksetzen, damit geänderte Einstellungen neu greifen.
+    this.restoreComments();
     this.process();
   }
 
@@ -138,7 +178,10 @@ export default class SelfmadeMod implements PoweruserModule {
 
     document.getElementById(BADGE_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
+    this.restoreComments();
+  }
 
+  private restoreComments() {
     document
       .querySelectorAll<HTMLElement>(`[${ORIGINAL_ATTRIBUTE}]`)
       .forEach((element) => {
@@ -146,6 +189,7 @@ export default class SelfmadeMod implements PoweruserModule {
         if (original !== null) {
           element.innerHTML = original;
         }
+        element.onclick = null;
         element.removeAttribute(ORIGINAL_ATTRIBUTE);
         element.removeAttribute(BLOCKED_ATTRIBUTE);
         element.removeAttribute(COLLAPSED_ATTRIBUTE);
@@ -172,6 +216,7 @@ export default class SelfmadeMod implements PoweruserModule {
         description: 'Ränge auswählen, deren Beiträge markiert werden.',
         type: 'text',
         options: RANKS,
+        optionColors: RANK_COLORS,
       },
       {
         id: 'comment_min_benis',
@@ -185,6 +230,7 @@ export default class SelfmadeMod implements PoweruserModule {
         description: 'Ränge auswählen, deren Kommentare blockiert werden.',
         type: 'text',
         options: RANKS,
+        optionColors: RANK_COLORS,
       },
       {
         id: 'comment_blacklist',
@@ -238,7 +284,7 @@ export default class SelfmadeMod implements PoweruserModule {
     const reasons: string[] = [];
     const minBenis = num('SelfmadeMod.settings.min_benis');
     const minAverage = num('SelfmadeMod.settings.min_average_benis');
-    const blockedRanks = rankColors('SelfmadeMod.settings.blocked_ranks');
+    const blockedRanks = selectedRankColors('SelfmadeMod.settings.blocked_ranks');
 
     const totalBenis = this.getTotalBenis();
     if (minBenis > 0 && totalBenis !== null && totalBenis < minBenis) {
@@ -302,13 +348,20 @@ export default class SelfmadeMod implements PoweruserModule {
     return minus === 0 ? plus : plus / minus;
   }
 
-  private hasBlockedRankColor(link: HTMLAnchorElement, blockedColors: string[]): boolean {
-    if (blockedColors.length === 0) {
+  // Der Rang-Punkt liegt je nach Variante auf ::after oder ::before des Namens-Links.
+  private hasBlockedRankColor(link: HTMLAnchorElement, blocked: [number, number, number][]): boolean {
+    if (blocked.length === 0) {
       return false;
     }
 
-    const color = rgbToHex(window.getComputedStyle(link, '::after').backgroundColor);
-    return color !== 'transparent' && blockedColors.includes(color);
+    for (const pseudo of ['::after', '::before']) {
+      const color = toRgb(window.getComputedStyle(link, pseudo).backgroundColor);
+      if (color !== null && blocked.some((target) => distance(color, target) <= 12)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private processComments() {
@@ -318,7 +371,7 @@ export default class SelfmadeMod implements PoweruserModule {
     }
 
     const minBenis = num('SelfmadeMod.settings.comment_min_benis');
-    const blockedRanks = rankColors('SelfmadeMod.settings.comment_blocked_ranks');
+    const blockedRanks = selectedRankColors('SelfmadeMod.settings.comment_blocked_ranks');
     const blacklist = list('SelfmadeMod.settings.comment_blacklist');
     const collapseAfter = num('SelfmadeMod.settings.collapse_after_chars');
 

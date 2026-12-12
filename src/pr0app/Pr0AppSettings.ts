@@ -1,7 +1,7 @@
 import Settings from "@/core/Settings/Settings";
 import { PoweruserModule } from "@/types";
 
-const VERSION = "3.1.0";
+const VERSION = "3.1.1";
 
 const stripTags = (html: string): string =>
   new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
@@ -37,9 +37,7 @@ const STYLE = `
 #p0w-settings-panel .p0w-nested{margin:4px 0 8px 36px;padding:4px 16px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
 #p0w-settings-panel input[type=text]{width:100%;max-width:420px;padding:8px 10px;border:1px solid rgba(255,255,255,.18);border-radius:6px;background:rgba(255,255,255,.06);color:inherit;font:inherit}
 #p0w-settings-panel .p0w-rank-options{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#p0w-settings-panel .p0w-rank-button{padding:5px 10px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:12px;cursor:pointer;opacity:.75}
-#p0w-settings-panel .p0w-rank-button:hover{opacity:1;background:rgba(255,255,255,.08)}
-#p0w-settings-panel .p0w-rank-button[data-active="true"]{background:var(--p0w-accent,#ee4d2e);border-color:transparent;color:#fff;opacity:1}
+#p0w-settings-panel .p0w-rank-button{padding:5px 12px;border-radius:999px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s ease,color .15s ease,border-color .15s ease}
 `;
 
 type ExtraSetting = {
@@ -47,7 +45,17 @@ type ExtraSetting = {
   title: string;
   description: string;
   options?: string[];
+  optionColors?: Record<string, string>;
 };
+
+const hexToRgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+// Wählt schwarzen oder weißen Text je nach Helligkeit der Hintergrundfarbe.
+const contrastColor = ([r, g, b]: [number, number, number]): string =>
+  (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#111" : "#fff";
 
 export default class Pr0AppSettings {
   private readonly modules: PoweruserModule[];
@@ -96,6 +104,7 @@ export default class Pr0AppSettings {
         title: stripTags(setting.title),
         description: stripTags(setting.description),
         options: setting.options,
+        optionColors: setting.optionColors,
       }));
   }
 
@@ -445,6 +454,33 @@ export default class Pr0AppSettings {
     return row;
   }
 
+  // Rang-Buttons: ausgewählt = volle Rangfarbe, nicht ausgewählt = blasse Rangfarbe.
+  private styleRankButton(button: HTMLButtonElement, color: string | undefined, selected: boolean) {
+    button.dataset.active = String(selected);
+
+    if (color === undefined) {
+      button.style.border = "1px solid rgba(255,255,255,.18)";
+      button.style.background = selected ? "#ee4d2e" : "rgba(255,255,255,.04)";
+      button.style.color = selected ? "#fff" : "inherit";
+      return;
+    }
+
+    const rgb = hexToRgb(color);
+    const [r, g, b] = rgb;
+
+    if (selected) {
+      button.style.background = color;
+      button.style.border = `1px solid ${color}`;
+      button.style.color = contrastColor(rgb);
+      button.style.opacity = "1";
+    } else {
+      button.style.background = `rgba(${r}, ${g}, ${b}, .14)`;
+      button.style.border = `1px solid rgba(${r}, ${g}, ${b}, .45)`;
+      button.style.color = color;
+      button.style.opacity = ".8";
+    }
+  }
+
   private buildTextSetting(extra: ExtraSetting, module: PoweruserModule): HTMLElement {
     const row = document.createElement("div");
     row.className = "p0w-setting";
@@ -464,27 +500,35 @@ export default class Pr0AppSettings {
       const options = document.createElement("div");
       options.className = "p0w-rank-options";
 
-      const current = () =>
-        String(Settings.get(extra.key) ?? "")
+      const current = () => {
+        const raw = Settings.get(extra.key);
+        if (raw === true || raw === false || raw === undefined || raw === null) {
+          return [] as string[];
+        }
+        return String(raw)
           .split(",")
           .map((value) => value.trim().toLowerCase())
           .filter(Boolean);
+      };
 
       for (const option of extra.options) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "p0w-rank-button";
         button.textContent = option;
-        button.dataset.active = String(current().includes(option.toLowerCase()));
+
+        const color = extra.optionColors?.[option];
+        this.styleRankButton(button, color, current().includes(option.toLowerCase()));
 
         button.addEventListener("click", () => {
           const values = current();
-          const next = values.includes(option.toLowerCase())
-            ? values.filter((value) => value !== option.toLowerCase())
-            : [...values, option.toLowerCase()];
+          const key = option.toLowerCase();
+          const next = values.includes(key)
+            ? values.filter((value) => value !== key)
+            : [...values, key];
 
           Settings.set(extra.key, next.join(", "));
-          button.dataset.active = String(next.includes(option.toLowerCase()));
+          this.styleRankButton(button, color, next.includes(key));
           void module.refresh?.();
         });
 
